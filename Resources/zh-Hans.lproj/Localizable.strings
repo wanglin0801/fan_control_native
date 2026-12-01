@@ -1,0 +1,135 @@
+/* Fan Control - 简体中文本地化 */
+
+// MARK: - 通用
+"ok" = "确定";
+"app_name" = "风扇控制";
+
+// MARK: - 主菜单
+"menu.about" = "关于风扇控制";
+"menu.quit" = "退出";
+
+// MARK: - 状态栏菜单
+"statusbar.app_title" = "风扇控制";
+"statusbar.loading" = "正在加载...";
+"statusbar.launch_at_login" = "开机自启动";
+"statusbar.show_main_window" = "显示主窗口";
+"statusbar.quit" = "退出";
+"statusbar.cpu_usage" = "CPU 使用率：%.0f%%";
+"statusbar.mem_usage" = "内存占用：%.0f%%";
+"statusbar.max_temp" = "最高温度：%.1f°C (%@)";
+"statusbar.mode_section" = "风扇模式";
+"statusbar.mode.system" = "系统模式";
+"statusbar.mode.performance" = "性能模式";
+"statusbar.mode.manual" = "手动模式";
+
+// MARK: - 开机自启动
+"launch.enable_failed" = "无法启用开机自启动";
+"launch.disable_failed" = "无法关闭开机自启动";
+"launch.manual_manage" = "请前往 系统设置 → 通用 → 登录项 手动管理。";
+
+// MARK: - 主窗口
+"hero.title" = "系统概览";
+"hero.live" = "实时监测";
+"hero.launch_label" = "开机自启";
+
+// MARK: - 指标
+"metric.cpu" = "CPU 负载";
+"metric.max_temp" = "最高温度";
+"metric.memory" = "内存";
+
+// MARK: - 风扇
+"fan.section_title" = "风扇";
+"fan.count" = "%d 台";
+"fan.not_detected" = "未检测到风扇";
+"fan.smc_error" = "无法访问 SMC,请使用 sudo 运行";
+
+// MARK: - 风扇模式
+"fan.mode.system" = "系统";
+"fan.mode.performance" = "性能";
+"fan.mode.manual" = "手动";
+"fan.mode.system_status" = "系统 · 自动调节";
+"fan.mode.performance_status" = "性能 · 激进散热";
+"fan.mode.manual_status" = "手动 · %d RPM";
+
+// MARK: - 风扇卡片
+"fan.pct_manual" = "%d%% · 目标 %d%%";
+"fan.range" = "范围 0 – %d RPM";
+"fan.target" = "目标 %d RPM";
+
+// MARK: - 风扇错误
+"fan.error.set_speed" = "设置风扇转速失败，可能需要管理员权限";
+"fan.error.system_mode" = "恢复系统模式失败，可能需要管理员权限";
+"fan.error.performance_mode" = "切换性能模式失败，可能需要管理员权限";
+
+// MARK: - 传感器
+"sensor.section_title" = "温度传感器";
+
+// MARK: - SMC 传感器名称
+"sensor.ambient" = "环境温度";
+"sensor.ambient_2" = "环境温度 2";
+"sensor.cpu_proximity" = "CPU 附近";
+"sensor.cpu_core_1" = "CPU 核心 1";
+"sensor.cpu_core" = "CPU 核心";
+"sensor.cpu_core_2" = "CPU 核心 2";
+"sensor.cpu_core_3" = "CPU 核心 3";
+"sensor.cpu_core_4" = "CPU 核心 4";
+"sensor.cpu_core_5" = "CPU 核心 5";
+"sensor.cpu_core_6" = "CPU 核心 6";
+"sensor.cpu_core_7" = "CPU 核心 7";
+"sensor.cpu_core_8" = "CPU 核心 8";
+"sensor.cpu_core_9" = "CPU 核心 9";
+"sensor.gpu_proximity" = "GPU 附近";
+"sensor.gpu_core" = "GPU 核心";
+"sensor.gpu_core_2" = "GPU 核心 2";
+"sensor.gpu_proximity_2" = "GPU 附近 2";
+"sensor.memory_proximity" = "内存附近";
+"sensor.memory_slot_1" = "内存条 1";
+"sensor.memory_slot_2" = "内存条 2";
+"sensor.memory_slot_3" = "内存条 3";
+"sensor.memory_slot_4" = "内存条 4";
+"sensor.northbridge_proximity" = "北桥附近";
+"sensor.northbridge_2" = "北桥 2";
+"sensor.northbridge_core" = "北桥核心";
+"sensor.heatpipe_1" = "热管 1";
+"sensor.heatpipe_2" = "热管 2";
+"sensor.heatpipe_3" = "热管 3";
+"sensor.palmrest" = "掌托";
+"sensor.palmrest_2" = "掌托 2";
+"sensor.battery" = "电池";
+"sensor.battery_2" = "电池 2";
+"sensor.battery_3" = "电池 3";
+"sensor.airport" = "无线网卡";
+"sensor.power" = "电源";
+"sensor.power_2" = "电源 2";
+"sensor.odd" = "光驱";
+"sensor.display" = "屏幕";
+"sensor.display_2" = "屏幕 2";
+"sensor.hdd_bay_1" = "硬盘位 1";
+"sensor.hdd_bay_2" = "硬盘位 2";
+"sensor.hdd_bay_3" = "硬盘位 3";
+"sensor.hdd_bay_4" = "硬盘位 4";
+"sensor.system_power" = "系统功率";
+
+// SMC 猜测传感器名称
+"sensor.guess.ambient" = "环境温度";
+"sensor.guess.cpu" = "CPU";
+"sensor.guess.gpu" = "GPU";
+"sensor.guess.memory" = "内存";
+"sensor.guess.northbridge" = "北桥";
+"sensor.guess.heatpipe" = "热管";
+"sensor.guess.palmrest" = "掌托";
+"sensor.guess.battery" = "电池";
+"sensor.guess.airport" = "无线网卡";
+"sensor.guess.power" = "电源";
+"sensor.guess.odd" = "光驱";
+"sensor.guess.display" = "屏幕";
+"sensor.guess.hdd" = "硬盘";
+"sensor.guess.thunderbolt" = "雷电接口";
+"sensor.guess.pd" = "供电";
+
+// SMC 风扇默认名称
+"smc.fan_default_name" = "风扇 %d";
+
+// MARK: - 模拟模式
+"sim.fan_cpu" = "CPU 风扇";
+"sim.fan_gpu" = "GPU 风扇";

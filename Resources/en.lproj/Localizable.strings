@@ -1,0 +1,134 @@
+/* Fan Control - English Localization */
+
+// MARK: - General
+"ok" = "OK";
+"app_name" = "Fan Control";
+
+// MARK: - Main Menu
+"menu.about" = "About Fan Control";
+"menu.quit" = "Quit";
+
+// MARK: - Status Bar Menu
+"statusbar.app_title" = "Fan Control";
+"statusbar.loading" = "Loading...";
+"statusbar.launch_at_login" = "Launch at Login";
+"statusbar.show_main_window" = "Show Main Window";
+"statusbar.quit" = "Quit";
+"statusbar.cpu_usage" = "CPU Usage: %.0f%%";
+"statusbar.mem_usage" = "Memory: %.0f%%";
+"statusbar.max_temp" = "Max Temp: %.1f°C (%@)";
+"statusbar.fan_mode" = "%@ Mode";
+"statusbar.mode_system" = "System";
+"statusbar.mode_performance" = "Performance";
+
+// MARK: - Launch at Login
+"launch.enable_failed" = "Failed to enable launch at login";
+"launch.disable_failed" = "Failed to disable launch at login";
+"launch.manual_manage" = "Please go to System Settings → General → Login Items to manage manually.";
+
+// MARK: - Main Window
+"hero.title" = "System Overview";
+"hero.live" = "Live Monitor";
+"hero.launch_label" = "Launch at Login";
+
+// MARK: - Metrics
+"metric.cpu" = "CPU Load";
+"metric.max_temp" = "Max Temp";
+"metric.memory" = "Memory";
+
+// MARK: - Fan
+"fan.section_title" = "Fans";
+"fan.count" = "%d unit(s)";
+"fan.not_detected" = "No fans detected";
+"fan.smc_error" = "Cannot access SMC, please run with sudo";
+
+// MARK: - Fan Modes
+"fan.mode.system" = "System";
+"fan.mode.performance" = "Performance";
+"fan.mode.manual" = "Manual";
+"fan.mode.system_status" = "System · Auto";
+"fan.mode.performance_status" = "Performance · Aggressive";
+"fan.mode.manual_status" = "Manual · %d RPM";
+
+// MARK: - Fan Card
+"fan.pct_manual" = "%d%% · Target %d%%";
+"fan.range" = "Range 0 – %d RPM";
+"fan.target" = "Target %d RPM";
+
+// MARK: - Fan Errors
+"fan.error.set_speed" = "Failed to set fan speed, admin privileges may be required";
+"fan.error.system_mode" = "Failed to restore system mode, admin privileges may be required";
+"fan.error.performance_mode" = "Failed to switch to performance mode, admin privileges may be required";
+
+// MARK: - Sensors
+"sensor.section_title" = "Temperature Sensors";
+
+// MARK: - SMC Sensor Names
+"sensor.ambient" = "Ambient";
+"sensor.ambient_2" = "Ambient 2";
+"sensor.cpu_proximity" = "CPU Proximity";
+"sensor.cpu_core_1" = "CPU Core 1";
+"sensor.cpu_core" = "CPU Core";
+"sensor.cpu_core_2" = "CPU Core 2";
+"sensor.cpu_core_3" = "CPU Core 3";
+"sensor.cpu_core_4" = "CPU Core 4";
+"sensor.cpu_core_5" = "CPU Core 5";
+"sensor.cpu_core_6" = "CPU Core 6";
+"sensor.cpu_core_7" = "CPU Core 7";
+"sensor.cpu_core_8" = "CPU Core 8";
+"sensor.cpu_core_9" = "CPU Core 9";
+"sensor.gpu_proximity" = "GPU Proximity";
+"sensor.gpu_core" = "GPU Core";
+"sensor.gpu_core_2" = "GPU Core 2";
+"sensor.gpu_proximity_2" = "GPU Proximity 2";
+"sensor.memory_proximity" = "Memory Proximity";
+"sensor.memory_slot_1" = "Memory Slot 1";
+"sensor.memory_slot_2" = "Memory Slot 2";
+"sensor.memory_slot_3" = "Memory Slot 3";
+"sensor.memory_slot_4" = "Memory Slot 4";
+"sensor.northbridge_proximity" = "Northbridge Proximity";
+"sensor.northbridge_2" = "Northbridge 2";
+"sensor.northbridge_core" = "Northbridge Core";
+"sensor.heatpipe_1" = "Heatpipe 1";
+"sensor.heatpipe_2" = "Heatpipe 2";
+"sensor.heatpipe_3" = "Heatpipe 3";
+"sensor.palmrest" = "Palm Rest";
+"sensor.palmrest_2" = "Palm Rest 2";
+"sensor.battery" = "Battery";
+"sensor.battery_2" = "Battery 2";
+"sensor.battery_3" = "Battery 3";
+"sensor.airport" = "AirPort";
+"sensor.power" = "Power";
+"sensor.power_2" = "Power 2";
+"sensor.odd" = "ODD";
+"sensor.display" = "Display";
+"sensor.display_2" = "Display 2";
+"sensor.hdd_bay_1" = "HDD Bay 1";
+"sensor.hdd_bay_2" = "HDD Bay 2";
+"sensor.hdd_bay_3" = "HDD Bay 3";
+"sensor.hdd_bay_4" = "HDD Bay 4";
+"sensor.system_power" = "System Power";
+
+// SMC guessed sensor names
+"sensor.guess.ambient" = "Ambient";
+"sensor.guess.cpu" = "CPU";
+"sensor.guess.gpu" = "GPU";
+"sensor.guess.memory" = "Memory";
+"sensor.guess.northbridge" = "Northbridge";
+"sensor.guess.heatpipe" = "Heatpipe";
+"sensor.guess.palmrest" = "Palm Rest";
+"sensor.guess.battery" = "Battery";
+"sensor.guess.airport" = "AirPort";
+"sensor.guess.power" = "Power";
+"sensor.guess.odd" = "ODD";
+"sensor.guess.display" = "Display";
+"sensor.guess.hdd" = "HDD";
+"sensor.guess.thunderbolt" = "Thunderbolt";
+"sensor.guess.pd" = "Power Delivery";
+
+// SMC fan default name
+"smc.fan_default_name" = "Fan %d";
+
+// MARK: - Simulation
+"sim.fan_cpu" = "CPU Fan";
+"sim.fan_gpu" = "GPU Fan";
