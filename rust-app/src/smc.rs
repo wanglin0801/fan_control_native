@@ -183,10 +183,10 @@ impl Smc {
             if service == 0 {
                 return false;
             }
-            let kr = IOObjectRelease(service);
-            let _ = kr;
             let mut conn: IoConnect = 0;
             let kr = IOServiceOpen(service, libc::mach_task_self(), 0, &mut conn);
+            // IOServiceGetMatchingService 返回 +1 引用，必须在 IOServiceOpen 用完后再释放。
+            let _ = IOObjectRelease(service);
             if kr == 0 {
                 self.conn = conn;
                 self.is_open = true;
