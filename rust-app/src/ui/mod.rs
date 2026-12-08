@@ -1,5 +1,5 @@
-//! Root UI: dashboard layout — header, typographic stat rail, fan panels
-//! with circular gauges, sensor chip grid and a status footer.
+//! Root UI — "thermal instrument" dashboard: header, hero thermal readout
+//! with ramp strip, fan dial panels, sensor cells and a status footer.
 
 pub mod theme;
 pub mod widgets;
@@ -103,21 +103,21 @@ impl eframe::App for FanControlApp {
         let l = self.l10n();
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(pal.bg).inner_margin(egui::Margin::same(16)))
+            .frame(egui::Frame::new().fill(pal.bg).inner_margin(egui::Margin::same(18)))
             .show(root_ui, |ui| {
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     self.header(ui, &pal, &l);
-                    ui.add_space(14.0);
-                    self.stat_rail(ui, &pal, &l, &snapshot);
                     ui.add_space(16.0);
+                    self.hero(ui, &pal, &l, &snapshot);
+                    ui.add_space(18.0);
                     section_header(ui, &l.section_fans().to_uppercase(), &pal);
-                    ui.add_space(8.0);
+                    ui.add_space(10.0);
                     self.fan_panels(ui, &pal, &l, &snapshot);
-                    ui.add_space(16.0);
+                    ui.add_space(18.0);
                     section_header(ui, &l.section_temperature().to_uppercase(), &pal);
-                    ui.add_space(8.0);
+                    ui.add_space(10.0);
                     self.sensor_grid(ui, &pal, &l, &snapshot);
-                    ui.add_space(16.0);
+                    ui.add_space(18.0);
                     self.footer(ui, &pal, &l, &snapshot);
                 });
             });
@@ -148,7 +148,7 @@ impl FanControlApp {
                 if !self.machine_line.is_empty() {
                     ui.label(
                         RichText::new(&self.machine_line)
-                            .size(10.5)
+                            .size(10.0)
                             .color(pal.text_tertiary),
                     );
                 }
@@ -169,45 +169,83 @@ impl FanControlApp {
         });
     }
 
-    fn stat_rail(
-        &mut self,
-        ui: &mut egui::Ui,
-        pal: &theme::Palette,
-        l: &L10n,
-        snap: &SystemSnapshot,
-    ) {
-        let cpu = snap.cpu_usage;
-        let mem = snap.mem_usage;
-        let temp = snap.max_temp;
-        let mut rail = |ui: &mut egui::Ui, label: &str, value: String, color: egui::Color32| {
-            ui.vertical(|ui| {
-                ui.label(RichText::new(label.to_uppercase()).size(9.5).color(pal.text_tertiary));
-                ui.label(RichText::new(value).size(24.0).strong().color(color));
+    /// Hero card: the machine's thermal state at a glance — a giant
+    /// monospace peak temperature over the signature ramp strip, with
+    /// CPU / memory load meters on the right.
+    fn hero(&mut self, ui: &mut egui::Ui, pal: &theme::Palette, l: &L10n, snap: &SystemSnapshot) {
+        egui::Frame::new()
+            .fill(pal.panel)
+            .corner_radius(egui::CornerRadius::same(16))
+            .stroke(Stroke::new(1.0, pal.hairline))
+            .shadow(egui::Shadow {
+                offset: [0, 6],
+                blur: 24,
+                spread: 0,
+                color: egui::Color32::from_black_alpha(26),
+            })
+            .inner_margin(egui::Margin::same(18))
+            .show(ui, |ui| {
+                let t = snap.max_temp;
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        widgets::micro_label(ui, l.stat_max_temp(), pal);
+                        ui.add_space(2.0);
+                        ui.horizontal(|ui| {
+                            let big = if t > 0.0 {
+                                format!("{t:.0}")
+                            } else {
+                                "—".to_string()
+                            };
+                            ui.label(
+                                RichText::new(big)
+                                    .font(FontId::monospace(44.0))
+                                    .strong()
+                                    .color(theme::thermal_color(t)),
+                            );
+                            ui.add_space(2.0);
+                            ui.label(
+                                RichText::new("°C")
+                                    .font(FontId::monospace(16.0))
+                                    .color(pal.text_secondary),
+                            );
+                        });
+                        ui.add_space(7.0);
+                        widgets::thermal_strip(ui, 190.0, t, pal);
+                        ui.add_space(5.0);
+                        if let Some(name) = snap.max_temp_name {
+                            ui.label(
+                                RichText::new(l.sensor_name(name))
+                                    .size(10.0)
+                                    .color(pal.text_tertiary),
+                            );
+                        }
+                    });
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.vertical(|ui| {
+                            widgets::meter(
+                                ui,
+                                200.0,
+                                l.stat_cpu(),
+                                &format!("{:.0}%", snap.cpu_usage),
+                                snap.cpu_usage,
+                                theme::load_color(snap.cpu_usage, *pal),
+                                pal,
+                            );
+                            ui.add_space(12.0);
+                            widgets::meter(
+                                ui,
+                                200.0,
+                                l.stat_memory(),
+                                &format!("{:.0}%", snap.mem_usage),
+                                snap.mem_usage,
+                                theme::load_color(snap.mem_usage, *pal),
+                                pal,
+                            );
+                        });
+                    });
+                });
             });
-        };
-        ui.horizontal(|ui| {
-            rail(ui, l.stat_cpu(), format!("{cpu:.0}%"), theme::load_color(cpu, *pal));
-            vline(ui, pal);
-            rail(ui, l.stat_memory(), format!("{mem:.0}%"), theme::load_color(mem, *pal));
-            vline(ui, pal);
-            rail(
-                ui,
-                l.stat_max_temp(),
-                if temp > 0.0 { format!("{temp:.0}°") } else { "—".into() },
-                theme::thermal_color(temp),
-            );
-            vline(ui, pal);
-            // Fill the rest with a subtle note about the primary sensor.
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if let Some(name) = snap.max_temp_name {
-                    ui.label(
-                        RichText::new(l.sensor_name(name))
-                            .size(10.5)
-                            .color(pal.text_tertiary),
-                    );
-                }
-            });
-        });
     }
 
     fn fan_panels(
@@ -229,7 +267,13 @@ impl FanControlApp {
                     Lang::En => "Waiting for SMC…",
                 }
             };
-            ui.label(RichText::new(msg).size(12.5).color(pal.text_secondary));
+            ui.vertical(|ui| {
+                ui.set_min_height(80.0);
+                ui.with_layout(Layout::top_down_justified(Align::Center), |ui| {
+                    ui.add_space(24.0);
+                    ui.label(RichText::new(msg).size(12.5).color(pal.text_secondary));
+                });
+            });
             return;
         }
 
@@ -249,12 +293,12 @@ impl FanControlApp {
 
             egui::Frame::new()
                 .fill(pal.panel)
-                .corner_radius(egui::CornerRadius::same(14))
+                .corner_radius(egui::CornerRadius::same(16))
                 .stroke(Stroke::new(1.0, pal.hairline))
-                .inner_margin(egui::Margin::same(14))
+                .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        // Gauge: actual speed arc + target sub-label.
+                        // Dial: tick ring + value arc + target notch.
                         let sub = if fan.mode == FanMode::Performance {
                             Some(l.mode_performance())
                         } else if fan.mode == FanMode::Manual {
@@ -263,8 +307,9 @@ impl FanControlApp {
                             None
                         };
                         widgets::Gauge {
-                            size: 104.0,
+                            size: 118.0,
                             percent: actual_pct as f32,
+                            target_percent: Some(target_pct as f32),
                             color: pal.accent,
                             value_text: &widgets::fmt_rpm(fan.actual_rpm),
                             unit_text: "RPM",
@@ -273,7 +318,7 @@ impl FanControlApp {
                         }
                         .show(ui);
 
-                        ui.add_space(10.0);
+                        ui.add_space(14.0);
                         ui.vertical(|ui| {
                             let name = fan
                                 .smc_name
@@ -287,17 +332,17 @@ impl FanControlApp {
                                     widgets::fmt_rpm(fan.min_rpm),
                                     widgets::fmt_rpm(fan.max_rpm)
                                 ))
-                                .size(10.5)
+                                .size(10.0)
                                 .color(pal.text_tertiary),
                             );
-                            ui.add_space(8.0);
+                            ui.add_space(9.0);
 
                             let options = [
                                 l.mode_system(),
                                 l.mode_performance(),
                                 l.mode_manual(),
                             ];
-                            let avail = ui.available_width().min(280.0);
+                            let avail = ui.available_width().min(300.0);
                             let seg = widgets::Segmented {
                                 options: &options,
                                 selected: mode_idx,
@@ -315,7 +360,7 @@ impl FanControlApp {
 
                             // Manual slider only in manual mode.
                             if mode_idx == 2 && range > 0.0 {
-                                ui.add_space(4.0);
+                                ui.add_space(6.0);
                                 let live = self
                                     .pending_slider
                                     .get(&fan.id)
@@ -329,6 +374,7 @@ impl FanControlApp {
                                         let rpm = fan.min_rpm + range * v / 100.0;
                                         widgets::fmt_rpm(rpm)
                                     });
+                                ui.visuals_mut().extreme_bg_color = pal.track;
                                 ui.visuals_mut().widgets.inactive.fg_stroke =
                                     Stroke::new(1.0, pal.accent);
                                 let resp = ui.add_sized([avail, 18.0], slider);
@@ -349,7 +395,7 @@ impl FanControlApp {
                         });
                     });
                 });
-            ui.add_space(8.0);
+            ui.add_space(10.0);
         }
     }
 
@@ -363,48 +409,48 @@ impl FanControlApp {
         if snap.sensors.is_empty() {
             return;
         }
-        let cells: Vec<(String, String, egui::Color32)> = snap
+        let cells: Vec<(String, String, egui::Color32, f64)> = snap
             .sensors
             .iter()
-            .enumerate()
-            .map(|(i, s)| {
+            .map(|s| {
                 (
                     format!("{:.0}°", s.value),
                     l.sensor_name(s.name).to_string(),
                     theme::thermal_color(s.value),
+                    s.value,
                 )
             })
             .collect();
 
-        egui::Grid::new("sensor_grid")
-            .num_columns(4)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                let mut row = 0;
-                for (i, (value, label, color)) in cells.iter().enumerate() {
-                    widgets::TempChip {
-                        value_text: value,
-                        label_text: label,
-                        color: *color,
-                        pal: *pal,
-                        hot: i == 0,
+        // Hand-rolled rows of four — deterministic cell widths regardless
+        // of how many sensors are present.
+        let gap = 10.0;
+        let cell_w = (ui.available_width() - 3.0 * gap) / 4.0;
+        let mut idx = 0;
+        while idx < cells.len() {
+            ui.horizontal(|ui| {
+                for col in 0..4 {
+                    match cells.get(idx) {
+                        Some((value, label, color, temp)) => widgets::SensorCell {
+                            value_text: value,
+                            label_text: label,
+                            color: *color,
+                            temp: *temp,
+                            pal: *pal,
+                        }
+                        .show(ui, cell_w),
+                        None => {
+                            ui.allocate_exact_size(vec2(cell_w, 56.0), Sense::hover());
+                        }
                     }
-                    .show(ui);
-                    row += 1;
-                    if row == 4 {
-                        ui.end_row();
-                        row = 0;
-                    }
-                }
-                // Pad the final row so chips keep a consistent width.
-                while row != 0 && row < 4 {
-                    ui.allocate_space(vec2(ui.available_width() / 4.0 - 8.0, 46.0));
-                    row += 1;
-                    if row == 4 {
-                        ui.end_row();
+                    idx += 1;
+                    if col < 3 {
+                        ui.add_space(gap);
                     }
                 }
             });
+            ui.add_space(gap);
+        }
     }
 
     fn footer(
@@ -433,7 +479,7 @@ impl FanControlApp {
                     Sense::hover(),
                 );
                 let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 9.0, pal.accent.gamma_multiply(0.25));
+                painter.rect_filled(rect, 9.0, pal.accent.gamma_multiply(0.16));
                 painter.text(
                     rect.center(),
                     Align2::CENTER_CENTER,
@@ -463,15 +509,14 @@ impl FanControlApp {
 
 // MARK: Small helpers
 
+/// Engraved section caption: short accent dash, caption, hairline rule.
 fn section_header(ui: &mut egui::Ui, text: &str, pal: &theme::Palette) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(text).size(11.0).color(pal.text_tertiary));
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-        ui.painter().rect_filled(rect, 0.5, pal.hairline);
+        let (rect, _) = ui.allocate_exact_size(vec2(10.0, 3.0), Sense::hover());
+        ui.painter().rect_filled(rect, 1.5, pal.accent);
+        ui.add_space(3.0);
+        ui.label(RichText::new(text).size(10.0).strong().color(pal.text_tertiary));
+        let (rest, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rest, 0.5, pal.hairline);
     });
-}
-
-fn vline(ui: &mut egui::Ui, pal: &theme::Palette) {
-    let (rect, _) = ui.allocate_exact_size(vec2(1.0, 30.0), Sense::hover());
-    ui.painter().rect_filled(rect, 0.5, pal.hairline);
 }

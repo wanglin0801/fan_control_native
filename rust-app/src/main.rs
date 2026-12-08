@@ -23,9 +23,28 @@ fn main() -> eframe::Result<()> {
     )
 }
 
-/// egui's built-in fonts lack CJK glyphs. Load a system Chinese font as a
-/// fallback for both the proportional and monospace families.
+/// Build the font stack: Menlo as the monospace readout face (instrument
+/// numerals) and a system Chinese font as CJK fallback for both families.
 fn setup_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+
+    // Monospace numerals — the readout character of the whole UI.
+    match std::fs::read("/System/Library/Fonts/Menlo.ttc") {
+        Ok(bytes) => {
+            fonts
+                .font_data
+                .insert("menlo".to_owned(), egui::FontData::from_owned(bytes).into());
+            fonts
+                .families
+                .entry(egui::FontFamily::Monospace)
+                .or_default()
+                .insert(0, "menlo".to_owned());
+            eprintln!("[fonts] Menlo loaded for monospace readouts");
+        }
+        Err(_) => eprintln!("[fonts] Menlo not found; falling back to default mono"),
+    }
+
+    // CJK fallback.
     const CANDIDATES: &[&str] = &[
         "/System/Library/Fonts/PingFang.ttc",
         "/System/Library/Fonts/Hiragino Sans GB.ttc",
@@ -36,7 +55,6 @@ fn setup_fonts(ctx: &egui::Context) {
         let Ok(bytes) = std::fs::read(path) else {
             continue;
         };
-        let mut fonts = egui::FontDefinitions::default();
         fonts
             .font_data
             .insert("cjk".to_owned(), egui::FontData::from_owned(bytes).into());
@@ -47,5 +65,6 @@ fn setup_fonts(ctx: &egui::Context) {
         eprintln!("[fonts] CJK fallback loaded from {path}");
         return;
     }
+    ctx.set_fonts(fonts);
     eprintln!("[fonts] no CJK font found; Chinese text may render as boxes");
 }

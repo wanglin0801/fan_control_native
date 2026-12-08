@@ -1,6 +1,7 @@
-//! Fresh visual language for the Rust rebuild — "graphite & cobalt":
-//! quiet neutral surfaces, one cobalt accent, thermal data colored on a
-//! blue→amber→red ramp. Deliberately unrelated to the legacy AppKit theme.
+//! Visual language — "thermal instrument": dark cockpit surfaces with a
+//! single teal accent, thermal data on a blue→amber→red ramp, warm paper
+//! for the light theme. Numerals are set in a monospace family (loaded in
+//! main.rs) so every readout feels like a machined instrument.
 
 use egui::{Color32, Context, FontId, Style, Visuals};
 
@@ -20,34 +21,36 @@ pub struct Palette {
     pub track: Color32,
 }
 
+/// Dark: deep, slightly teal-tinted charcoal — instrument housing.
 pub const DARK: Palette = Palette {
-    bg: Color32::from_rgb(0x0C, 0x0E, 0x12),
-    panel: Color32::from_rgb(0x16, 0x19, 0x22),
-    panel_hover: Color32::from_rgb(0x1B, 0x1F, 0x2A),
-    hairline: Color32::from_rgb(0x26, 0x2B, 0x38),
-    text: Color32::from_rgb(0xEC, 0xEE, 0xF2),
-    text_secondary: Color32::from_rgb(0x9A, 0xA3, 0xB2),
-    text_tertiary: Color32::from_rgb(0x64, 0x6D, 0x7E),
-    accent: Color32::from_rgb(0x5E, 0x8B, 0xFF),
-    on_accent: Color32::from_rgb(0x0B, 0x10, 0x20),
-    good: Color32::from_rgb(0x34, 0xC7, 0x7B),
-    danger: Color32::from_rgb(0xFF, 0x45, 0x3A),
-    track: Color32::from_rgb(0x2A, 0x30, 0x3E),
+    bg: Color32::from_rgb(0x0B, 0x10, 0x11),
+    panel: Color32::from_rgb(0x12, 0x1A, 0x1B),
+    panel_hover: Color32::from_rgb(0x18, 0x22, 0x21),
+    hairline: Color32::from_rgb(0x23, 0x2E, 0x2D),
+    text: Color32::from_rgb(0xE7, 0xEF, 0xEC),
+    text_secondary: Color32::from_rgb(0x93, 0xA3, 0x9D),
+    text_tertiary: Color32::from_rgb(0x5A, 0x6A, 0x64),
+    accent: Color32::from_rgb(0x43, 0xD6, 0xC9),
+    on_accent: Color32::from_rgb(0x06, 0x21, 0x1E),
+    good: Color32::from_rgb(0x3A, 0xCB, 0x7F),
+    danger: Color32::from_rgb(0xFF, 0x56, 0x48),
+    track: Color32::from_rgb(0x1F, 0x2C, 0x2A),
 };
 
+/// Light: warm paper with deep-teal ink — flight-sheet faceplate.
 pub const LIGHT: Palette = Palette {
-    bg: Color32::from_rgb(0xF3, 0xF4, 0xF6),
-    panel: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-    panel_hover: Color32::from_rgb(0xF7, 0xF8, 0xFA),
-    hairline: Color32::from_rgb(0xE4, 0xE7, 0xEC),
-    text: Color32::from_rgb(0x17, 0x1A, 0x20),
-    text_secondary: Color32::from_rgb(0x5A, 0x63, 0x72),
-    text_tertiary: Color32::from_rgb(0x98, 0xA1, 0xB0),
-    accent: Color32::from_rgb(0x3D, 0x6E, 0xF0),
+    bg: Color32::from_rgb(0xF4, 0xF1, 0xE9),
+    panel: Color32::from_rgb(0xFC, 0xFA, 0xF4),
+    panel_hover: Color32::from_rgb(0xF1, 0xED, 0xE2),
+    hairline: Color32::from_rgb(0xE2, 0xDC, 0xCA),
+    text: Color32::from_rgb(0x25, 0x30, 0x28),
+    text_secondary: Color32::from_rgb(0x6B, 0x72, 0x68),
+    text_tertiary: Color32::from_rgb(0x9D, 0xA3, 0x95),
+    accent: Color32::from_rgb(0x0B, 0x8F, 0x85),
     on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-    good: Color32::from_rgb(0x24, 0xA1, 0x5F),
-    danger: Color32::from_rgb(0xE0, 0x2E, 0x24),
-    track: Color32::from_rgb(0xE8, 0xEA, 0xEE),
+    good: Color32::from_rgb(0x23, 0xA1, 0x5C),
+    danger: Color32::from_rgb(0xDE, 0x3B, 0x2B),
+    track: Color32::from_rgb(0xEA, 0xE4, 0xD5),
 };
 
 pub fn palette(pref: crate::prefs::ThemePref, system_dark: bool) -> Palette {
@@ -83,9 +86,9 @@ pub fn thermal_color(temp: f64) -> Color32 {
 
 /// Load ramp for CPU / memory percentages (0-100).
 pub fn load_color(pct: f64, pal: Palette) -> Color32 {
-    if pct >= 85.0 {
+    if pct >= 88.0 {
         pal.danger
-    } else if pct >= 60.0 {
+    } else if pct >= 72.0 {
         thermal_color(66.0)
     } else {
         pal.accent
@@ -101,10 +104,10 @@ pub fn apply(ctx: &Context, pal: Palette) {
         override_text_color: Some(pal.text),
         panel_fill: pal.bg,
         window_fill: pal.bg,
-        extreme_bg_color: pal.bg,
+        extreme_bg_color: pal.track,
         faint_bg_color: pal.panel,
         window_stroke: egui::Stroke::new(1.0, pal.hairline),
-        window_corner_radius: egui::CornerRadius::same(14),
+        window_corner_radius: egui::CornerRadius::same(16),
         widgets: widget_styles(pal),
         selection: egui::style::Selection {
             bg_fill: pal.accent.gamma_multiply(0.35),
@@ -133,7 +136,7 @@ fn widget_styles(pal: Palette) -> egui::style::Widgets {
             weak_bg_fill: pal.panel,
             bg_stroke: egui::Stroke::new(1.0, pal.hairline),
             fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
-            corner_radius: egui::CornerRadius::same(8),
+            corner_radius: egui::CornerRadius::same(9),
             expansion: 0.0,
         },
         inactive: WidgetVisuals {
@@ -141,7 +144,7 @@ fn widget_styles(pal: Palette) -> egui::style::Widgets {
             weak_bg_fill: pal.panel,
             bg_stroke: egui::Stroke::new(1.0, pal.hairline),
             fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
-            corner_radius: egui::CornerRadius::same(8),
+            corner_radius: egui::CornerRadius::same(9),
             expansion: 0.0,
         },
         hovered: WidgetVisuals {
@@ -149,7 +152,7 @@ fn widget_styles(pal: Palette) -> egui::style::Widgets {
             weak_bg_fill: pal.panel_hover,
             bg_stroke: egui::Stroke::new(1.0, pal.accent.gamma_multiply(0.6)),
             fg_stroke: egui::Stroke::new(1.0, pal.text),
-            corner_radius: egui::CornerRadius::same(8),
+            corner_radius: egui::CornerRadius::same(9),
             expansion: 0.0,
         },
         active: WidgetVisuals {
@@ -157,7 +160,7 @@ fn widget_styles(pal: Palette) -> egui::style::Widgets {
             weak_bg_fill: pal.panel_hover,
             bg_stroke: egui::Stroke::new(1.0, pal.accent),
             fg_stroke: egui::Stroke::new(1.0, pal.text),
-            corner_radius: egui::CornerRadius::same(8),
+            corner_radius: egui::CornerRadius::same(9),
             expansion: 0.0,
         },
         open: WidgetVisuals {
@@ -165,7 +168,7 @@ fn widget_styles(pal: Palette) -> egui::style::Widgets {
             weak_bg_fill: pal.panel,
             bg_stroke: egui::Stroke::new(1.0, pal.hairline),
             fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
-            corner_radius: egui::CornerRadius::same(8),
+            corner_radius: egui::CornerRadius::same(9),
             expansion: 0.0,
         },
     }
