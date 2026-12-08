@@ -22,3 +22,6 @@ xcuserdata/
 *.app
 *.dmg
 *.pkg
+
+# Rust
+rust-app/target/
