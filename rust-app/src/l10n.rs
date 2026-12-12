@@ -153,6 +153,20 @@ impl L10n {
         }
     }
 
+    pub fn fan_stopped(&self) -> &'static str {
+        match self.0 {
+            Lang::Zh => "已停转",
+            Lang::En => "Stopped",
+        }
+    }
+
+    pub fn fan_passive(&self) -> &'static str {
+        match self.0 {
+            Lang::Zh => "被动散热",
+            Lang::En => "Passive cooling",
+        }
+    }
+
     pub fn sensor_name(&self, name: SensorName) -> &'static str {
         use SensorName as S;
         match (self.0, name) {

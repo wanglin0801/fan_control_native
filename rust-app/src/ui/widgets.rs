@@ -29,6 +29,9 @@ pub struct Dial<'a> {
     pub color: Color32,
     pub value: &'a str,
     pub unit: &'a str,
+    /// When set, replaces the numeric readout with `(label, note)` — used when
+    /// the fan is spun down, so a bare "0" doesn't read like a fault.
+    pub stopped: Option<(&'a str, &'a str)>,
     pub pal: Palette,
 }
 
@@ -78,20 +81,40 @@ impl Dial<'_> {
         }
 
         // Core readout.
-        p.text(
-            Pos2::new(c.x, c.y - 2.0),
-            Align2::CENTER_CENTER,
-            self.value,
-            FontId::monospace(FONT_DISPLAY),
-            self.pal.text,
-        );
-        p.text(
-            Pos2::new(c.x, c.y + 19.0),
-            Align2::CENTER_CENTER,
-            self.unit,
-            FontId::proportional(FONT_MICRO),
-            self.pal.text_tertiary,
-        );
+        match self.stopped {
+            Some((label, note)) => {
+                p.text(
+                    Pos2::new(c.x, c.y - 4.0),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::proportional(FONT_LABEL + 4.0),
+                    self.pal.text_secondary,
+                );
+                p.text(
+                    Pos2::new(c.x, c.y + 15.0),
+                    Align2::CENTER_CENTER,
+                    note,
+                    FontId::proportional(FONT_MICRO),
+                    self.pal.text_tertiary,
+                );
+            }
+            None => {
+                p.text(
+                    Pos2::new(c.x, c.y - 2.0),
+                    Align2::CENTER_CENTER,
+                    self.value,
+                    FontId::monospace(FONT_DISPLAY),
+                    self.pal.text,
+                );
+                p.text(
+                    Pos2::new(c.x, c.y + 19.0),
+                    Align2::CENTER_CENTER,
+                    self.unit,
+                    FontId::proportional(FONT_MICRO),
+                    self.pal.text_tertiary,
+                );
+            }
+        }
     }
 }
 

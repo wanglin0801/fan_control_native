@@ -275,6 +275,9 @@ impl FanControlApp {
         } else {
             0.0
         };
+        // A spun-down fan (common on Apple Silicon when cool) reads 0 rpm — show
+        // an explicit state instead of a bare "0", which looks like a fault.
+        let stopped = fan.actual_rpm < 1.0;
 
         ui.allocate_ui_with_layout(
             vec2(width, 0.0),
@@ -283,11 +286,16 @@ impl FanControlApp {
                 ui.set_width(width);
                 widgets::Dial {
                     size: width.min(180.0),
-                    percent: fan.speed_percent() as f32,
-                    target_percent: Some(target_pct as f32),
+                    percent: if stopped { 0.0 } else { fan.speed_percent() as f32 },
+                    target_percent: if stopped { None } else { Some(target_pct as f32) },
                     color: pal.accent,
                     value: &widgets::thousands(fan.actual_rpm),
                     unit: "RPM",
+                    stopped: if stopped {
+                        Some((l.fan_stopped(), l.fan_passive()))
+                    } else {
+                        None
+                    },
                     pal: *pal,
                 }
                 .show(ui);
