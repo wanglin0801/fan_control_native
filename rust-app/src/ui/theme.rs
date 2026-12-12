@@ -1,15 +1,25 @@
-//! Visual language — "thermal instrument": dark cockpit surfaces with a
-//! single teal accent, thermal data on a blue→amber→red ramp, warm paper
-//! for the light theme. Numerals are set in a monospace family (loaded in
-//! main.rs) so every readout feels like a machined instrument.
+//! Visual language — macOS-native restraint.
+//!
+//! Neutral system surfaces (light: #F5F5F7 / white cards; dark: #1C1C1E /
+//! #2C2C2E), Apple's system accent and status colors, and SF typography
+//! loaded in `main.rs`. Hierarchy comes from size, color and whitespace —
+//! not from borders, gradients or decorative chrome.
 
 use egui::{Color32, Context, FontId, Style, Visuals};
 
-#[derive(Debug, Clone, Copy)]
+/// Type scale (pt). Kept in one place so the whole UI stays rhythmic.
+pub const FONT_DISPLAY: f32 = 33.0;
+pub const FONT_STAT: f32 = 25.0;
+pub const FONT_TITLE: f32 = 14.5;
+pub const FONT_BODY: f32 = 12.5;
+pub const FONT_LABEL: f32 = 11.5;
+pub const FONT_MICRO: f32 = 10.0;
+
+#[derive(Clone, Copy)]
 pub struct Palette {
+    pub dark: bool,
     pub bg: Color32,
-    pub panel: Color32,
-    pub panel_hover: Color32,
+    pub surface: Color32,
     pub hairline: Color32,
     pub text: Color32,
     pub text_secondary: Color32,
@@ -17,40 +27,41 @@ pub struct Palette {
     pub accent: Color32,
     pub on_accent: Color32,
     pub good: Color32,
+    pub warning: Color32,
     pub danger: Color32,
     pub track: Color32,
 }
 
-/// Dark: deep, slightly teal-tinted charcoal — instrument housing.
-pub const DARK: Palette = Palette {
-    bg: Color32::from_rgb(0x0B, 0x10, 0x11),
-    panel: Color32::from_rgb(0x12, 0x1A, 0x1B),
-    panel_hover: Color32::from_rgb(0x18, 0x22, 0x21),
-    hairline: Color32::from_rgb(0x23, 0x2E, 0x2D),
-    text: Color32::from_rgb(0xE7, 0xEF, 0xEC),
-    text_secondary: Color32::from_rgb(0x93, 0xA3, 0x9D),
-    text_tertiary: Color32::from_rgb(0x5A, 0x6A, 0x64),
-    accent: Color32::from_rgb(0x43, 0xD6, 0xC9),
-    on_accent: Color32::from_rgb(0x06, 0x21, 0x1E),
-    good: Color32::from_rgb(0x3A, 0xCB, 0x7F),
-    danger: Color32::from_rgb(0xFF, 0x56, 0x48),
-    track: Color32::from_rgb(0x1F, 0x2C, 0x2A),
+pub const LIGHT: Palette = Palette {
+    dark: false,
+    bg: Color32::from_rgb(0xF5, 0xF5, 0xF7),
+    surface: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    hairline: Color32::from_rgb(0xE4, 0xE4, 0xE8),
+    text: Color32::from_rgb(0x1D, 0x1D, 0x1F),
+    text_secondary: Color32::from_rgb(0x6E, 0x6E, 0x73),
+    text_tertiary: Color32::from_rgb(0xAE, 0xAE, 0xB2),
+    accent: Color32::from_rgb(0x00, 0x71, 0xE3),
+    on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    good: Color32::from_rgb(0x34, 0xC7, 0x59),
+    warning: Color32::from_rgb(0xFF, 0x95, 0x00),
+    danger: Color32::from_rgb(0xFF, 0x3B, 0x30),
+    track: Color32::from_rgb(0xE8, 0xE8, 0xEC),
 };
 
-/// Light: warm paper with deep-teal ink — flight-sheet faceplate.
-pub const LIGHT: Palette = Palette {
-    bg: Color32::from_rgb(0xF4, 0xF1, 0xE9),
-    panel: Color32::from_rgb(0xFC, 0xFA, 0xF4),
-    panel_hover: Color32::from_rgb(0xF1, 0xED, 0xE2),
-    hairline: Color32::from_rgb(0xE2, 0xDC, 0xCA),
-    text: Color32::from_rgb(0x25, 0x30, 0x28),
-    text_secondary: Color32::from_rgb(0x6B, 0x72, 0x68),
-    text_tertiary: Color32::from_rgb(0x9D, 0xA3, 0x95),
-    accent: Color32::from_rgb(0x0B, 0x8F, 0x85),
+pub const DARK: Palette = Palette {
+    dark: true,
+    bg: Color32::from_rgb(0x1C, 0x1C, 0x1E),
+    surface: Color32::from_rgb(0x2C, 0x2C, 0x2E),
+    hairline: Color32::from_rgb(0x3A, 0x3A, 0x3C),
+    text: Color32::from_rgb(0xF5, 0xF5, 0xF7),
+    text_secondary: Color32::from_rgb(0x98, 0x98, 0x9D),
+    text_tertiary: Color32::from_rgb(0x63, 0x63, 0x66),
+    accent: Color32::from_rgb(0x0A, 0x84, 0xFF),
     on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-    good: Color32::from_rgb(0x23, 0xA1, 0x5C),
-    danger: Color32::from_rgb(0xDE, 0x3B, 0x2B),
-    track: Color32::from_rgb(0xEA, 0xE4, 0xD5),
+    good: Color32::from_rgb(0x30, 0xD1, 0x58),
+    warning: Color32::from_rgb(0xFF, 0x9F, 0x0A),
+    danger: Color32::from_rgb(0xFF, 0x45, 0x3A),
+    track: Color32::from_rgb(0x3A, 0x3A, 0x3C),
 };
 
 pub fn palette(pref: crate::prefs::ThemePref, system_dark: bool) -> Palette {
@@ -60,57 +71,90 @@ pub fn palette(pref: crate::prefs::ThemePref, system_dark: bool) -> Palette {
         ThemePref::Dark => true,
         ThemePref::Light => false,
     };
-    if dark { DARK } else { LIGHT }
+    if dark {
+        DARK
+    } else {
+        LIGHT
+    }
 }
 
-/// Thermal ramp: cool blue → amber → orange → red, keyed on temperature °C.
+/// Thermal ramp on Apple's status colors: cool green → yellow → orange → red.
 pub fn thermal_color(temp: f64) -> Color32 {
-    let stops: [(f64, [u8; 3]); 4] = [
-        (45.0, [0x4D, 0xA3, 0xFF]), // cool
-        (65.0, [0xFF, 0xB0, 0x20]), // amber
-        (80.0, [0xFF, 0x78, 0x47]), // orange
-        (95.0, [0xFF, 0x45, 0x3A]), // red
+    const STOPS: [(f64, [u8; 3]); 4] = [
+        (44.0, [0x30, 0xD1, 0x58]),
+        (62.0, [0xFF, 0xD6, 0x0A]),
+        (78.0, [0xFF, 0x9F, 0x0A]),
+        (92.0, [0xFF, 0x45, 0x3A]),
     ];
-    let t = temp.clamp(stops[0].0, stops[3].0);
-    for w in stops.windows(2) {
+    let t = temp.clamp(STOPS[0].0, STOPS[3].0);
+    for w in STOPS.windows(2) {
         let (t0, c0) = w[0];
         let (t1, c1) = w[1];
         if t <= t1 {
             let f = ((t - t0) / (t1 - t0)).clamp(0.0, 1.0) as f32;
-            let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * f) as u8;
-            return Color32::from_rgb(mix(c0[0], c1[0]), mix(c0[1], c1[1]), mix(c0[2], c1[2]));
+            let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * f) as u8;
+            return Color32::from_rgb(m(c0[0], c1[0]), m(c0[1], c1[1]), m(c0[2], c1[2]));
         }
     }
-    Color32::from_rgb(stops[3].1[0], stops[3].1[1], stops[3].1[2])
+    Color32::from_rgb(STOPS[3].1[0], STOPS[3].1[1], STOPS[3].1[2])
 }
 
-/// Load ramp for CPU / memory percentages (0-100).
+/// Load ramp for CPU / memory percentages.
 pub fn load_color(pct: f64, pal: Palette) -> Color32 {
     if pct >= 88.0 {
         pal.danger
     } else if pct >= 72.0 {
-        thermal_color(66.0)
+        pal.warning
     } else {
         pal.accent
     }
 }
 
-/// Apply the palette to egui's style: quiet widgets, rounded corners,
-/// accent-driven interactivity.
+/// The one surface container: white card, 14 pt radius, whisper-soft
+/// shadow on light, hairline on dark.
+pub fn card(pal: &Palette) -> egui::Frame {
+    let shadow = if pal.dark {
+        egui::Shadow {
+            offset: [0, 1],
+            blur: 0,
+            spread: 0,
+            color: Color32::TRANSPARENT,
+        }
+    } else {
+        egui::Shadow {
+            offset: [0, 2],
+            blur: 6,
+            spread: 0,
+            color: Color32::from_black_alpha(12),
+        }
+    };
+    let stroke = if pal.dark {
+        egui::Stroke::new(1.0, pal.hairline)
+    } else {
+        egui::Stroke::NONE
+    };
+    egui::Frame::new()
+        .fill(pal.surface)
+        .corner_radius(egui::CornerRadius::same(14))
+        .stroke(stroke)
+        .shadow(shadow)
+        .inner_margin(egui::Margin::same(16))
+}
+
 pub fn apply(ctx: &Context, pal: Palette) {
     let mut style = Style::default();
     style.visuals = Visuals {
-        dark_mode: pal.bg != LIGHT.bg,
+        dark_mode: pal.dark,
         override_text_color: Some(pal.text),
         panel_fill: pal.bg,
-        window_fill: pal.bg,
+        window_fill: pal.surface,
         extreme_bg_color: pal.track,
-        faint_bg_color: pal.panel,
+        faint_bg_color: pal.surface,
         window_stroke: egui::Stroke::new(1.0, pal.hairline),
-        window_corner_radius: egui::CornerRadius::same(16),
-        widgets: widget_styles(pal),
+        window_corner_radius: egui::CornerRadius::same(14),
+        widgets: widgets(pal),
         selection: egui::style::Selection {
-            bg_fill: pal.accent.gamma_multiply(0.35),
+            bg_fill: pal.accent.gamma_multiply(0.30),
             stroke: egui::Stroke::new(1.0, pal.accent),
         },
         ..Visuals::default()
@@ -118,58 +162,43 @@ pub fn apply(ctx: &Context, pal: Palette) {
     style.interaction.selectable_labels = false;
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
     style.text_styles = [
-        (egui::TextStyle::Heading, FontId::proportional(18.0)),
-        (egui::TextStyle::Body, FontId::proportional(13.0)),
-        (egui::TextStyle::Button, FontId::proportional(13.0)),
-        (egui::TextStyle::Small, FontId::proportional(10.0)),
+        (egui::TextStyle::Heading, FontId::proportional(FONT_TITLE)),
+        (egui::TextStyle::Body, FontId::proportional(FONT_BODY)),
+        (egui::TextStyle::Button, FontId::proportional(FONT_BODY)),
+        (egui::TextStyle::Small, FontId::proportional(FONT_MICRO)),
     ]
     .into_iter()
     .collect();
     ctx.all_styles_mut(|s| *s = style.clone());
 }
 
-fn widget_styles(pal: Palette) -> egui::style::Widgets {
+fn widgets(pal: Palette) -> egui::style::Widgets {
     use egui::style::{WidgetVisuals, Widgets};
+    let base = WidgetVisuals {
+        bg_fill: pal.surface,
+        weak_bg_fill: pal.surface,
+        bg_stroke: egui::Stroke::new(1.0, pal.hairline),
+        fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
+        corner_radius: egui::CornerRadius::same(8),
+        expansion: 0.0,
+    };
     Widgets {
-        noninteractive: WidgetVisuals {
-            bg_fill: pal.panel,
-            weak_bg_fill: pal.panel,
-            bg_stroke: egui::Stroke::new(1.0, pal.hairline),
-            fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
-            corner_radius: egui::CornerRadius::same(9),
-            expansion: 0.0,
-        },
-        inactive: WidgetVisuals {
-            bg_fill: pal.panel,
-            weak_bg_fill: pal.panel,
-            bg_stroke: egui::Stroke::new(1.0, pal.hairline),
-            fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
-            corner_radius: egui::CornerRadius::same(9),
-            expansion: 0.0,
-        },
+        noninteractive: base,
+        inactive: base,
         hovered: WidgetVisuals {
-            bg_fill: pal.panel_hover,
-            weak_bg_fill: pal.panel_hover,
-            bg_stroke: egui::Stroke::new(1.0, pal.accent.gamma_multiply(0.6)),
+            bg_fill: pal.track,
+            weak_bg_fill: pal.track,
+            bg_stroke: egui::Stroke::new(1.0, pal.hairline),
             fg_stroke: egui::Stroke::new(1.0, pal.text),
-            corner_radius: egui::CornerRadius::same(9),
-            expansion: 0.0,
+            ..base
         },
         active: WidgetVisuals {
-            bg_fill: pal.panel_hover,
-            weak_bg_fill: pal.panel_hover,
+            bg_fill: pal.track,
+            weak_bg_fill: pal.track,
             bg_stroke: egui::Stroke::new(1.0, pal.accent),
             fg_stroke: egui::Stroke::new(1.0, pal.text),
-            corner_radius: egui::CornerRadius::same(9),
-            expansion: 0.0,
+            ..base
         },
-        open: WidgetVisuals {
-            bg_fill: pal.panel,
-            weak_bg_fill: pal.panel,
-            bg_stroke: egui::Stroke::new(1.0, pal.hairline),
-            fg_stroke: egui::Stroke::new(1.0, pal.text_secondary),
-            corner_radius: egui::CornerRadius::same(9),
-            expansion: 0.0,
-        },
+        open: base,
     }
 }

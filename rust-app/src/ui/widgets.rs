@@ -1,204 +1,161 @@
-//! Custom painted widgets — instrument-panel building blocks: dial gauge
-//! with tick ring and target notch, segmented mode control, sensor cells
-//! with thermal bars, meters and small shared bits.
+//! Custom-painted building blocks: the dial gauge, an Apple-style segmented
+//! control, status dots and hairline dividers.
 
 use egui::{
-    Align, Align2, Color32, FontId, Layout, Pos2, Rect, Response, RichText, Sense, Shape, Stroke,
-    Vec2, vec2,
+    Align2, Color32, FontId, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, Vec2, vec2,
 };
 
-use super::theme::{self, Palette};
+use super::theme::{self, Palette, FONT_DISPLAY, FONT_LABEL, FONT_MICRO};
 
-fn deg2rad(deg: f32) -> f32 {
+fn rad(deg: f32) -> f32 {
     deg.to_radians()
 }
 
-/// Points along an arc (screen coords, y grows downward: 90° = down).
-fn arc_points(center: Pos2, radius: f32, start_deg: f32, end_deg: f32, steps: usize) -> Vec<Pos2> {
+fn arc(center: Pos2, r: f32, a0: f32, a1: f32, steps: usize) -> Vec<Pos2> {
     (0..=steps)
         .map(|i| {
-            let a = deg2rad(start_deg + (end_deg - start_deg) * i as f32 / steps as f32);
-            Pos2::new(center.x + radius * a.cos(), center.y + radius * a.sin())
+            let a = rad(a0 + (a1 - a0) * i as f32 / steps as f32);
+            Pos2::new(center.x + r * a.cos(), center.y + r * a.sin())
         })
         .collect()
 }
 
-/// Micro label: tiny, bold, quiet — the "engraved" instrument caption.
-pub fn micro_label(ui: &mut egui::Ui, text: &str, pal: &Palette) {
-    ui.label(
-        RichText::new(text.to_uppercase())
-            .size(9.5)
-            .strong()
-            .color(pal.text_tertiary),
-    );
-}
-
-/// Instrument dial: 270° sweep, tick ring, haloed value arc with rounded
-/// caps, an optional target notch and a monospace RPM readout in the core.
-pub struct Gauge<'a> {
+/// The focal instrument: a heavy 280° dial with round-capped value arc, a
+/// quiet target marker, and a monospace readout in the core.
+pub struct Dial<'a> {
     pub size: f32,
     pub percent: f32,
-    /// Target position (0-100), drawn as a thin notch on the dial.
     pub target_percent: Option<f32>,
     pub color: Color32,
-    pub value_text: &'a str,
-    pub unit_text: &'a str,
-    pub sub_text: Option<&'a str>,
+    pub value: &'a str,
+    pub unit: &'a str,
     pub pal: Palette,
 }
 
-impl Gauge<'_> {
+impl Dial<'_> {
     pub fn show(&self, ui: &mut egui::Ui) {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(self.size), Sense::hover());
-        let painter = ui.painter_at(rect);
-        let center = rect.center();
-        let radius = self.size / 2.0 - 12.0;
-        let thickness = 8.0;
-        let start = 135.0;
-        let sweep = 270.0;
+        let p = ui.painter_at(rect);
+        let c = rect.center();
+        let th = self.size * 0.075;
+        let r = self.size / 2.0 - th / 2.0 - 1.0;
+        let (a0, sweep) = (130.0_f32, 280.0_f32);
 
-        // Tick ring: 25 minor ticks, majors every quarter.
-        for i in 0..=25 {
-            let ang = start + sweep * i as f32 / 25.0;
-            let major = i % 5 == 0;
-            let r_out = radius + 7.0;
-            let r_in = r_out - if major { 5.5 } else { 2.5 };
-            let (cos, sin) = (deg2rad(ang).cos(), deg2rad(ang).sin());
-            painter.line_segment(
-                [
-                    Pos2::new(center.x + r_in * cos, center.y + r_in * sin),
-                    Pos2::new(center.x + r_out * cos, center.y + r_out * sin),
-                ],
-                Stroke::new(if major { 1.5 } else { 1.0 },
-                    if major { self.pal.text_tertiary } else { self.pal.hairline }),
-            );
-        }
-
-        // Dial track.
-        painter.add(Shape::line(
-            arc_points(center, radius, start, start + sweep, 72),
-            Stroke::new(thickness, self.pal.track),
+        // Track.
+        p.add(Shape::line(
+            arc(c, r, a0, a0 + sweep, 96),
+            Stroke::new(th, self.pal.track),
         ));
 
-        // Target notch — a machined marker under the value arc.
+        // Target marker — a short radial tick sitting on the track.
         if let Some(tp) = self.target_percent {
-            let tp = tp.clamp(0.0, 100.0);
-            let ang = deg2rad(start + sweep * tp / 100.0);
-            let (cos, sin) = (ang.cos(), ang.sin());
-            painter.line_segment(
+            let a = rad(a0 + sweep * tp.clamp(0.0, 100.0) / 100.0);
+            let (sin, cos) = (a.sin(), a.cos());
+            p.line_segment(
                 [
-                    Pos2::new(center.x + (radius - 6.0) * cos, center.y + (radius - 6.0) * sin),
-                    Pos2::new(center.x + (radius + 6.0) * cos, center.y + (radius + 6.0) * sin),
+                    Pos2::new(c.x + (r - th * 0.5) * cos, c.y + (r - th * 0.5) * sin),
+                    Pos2::new(c.x + (r + th * 0.5) * cos, c.y + (r + th * 0.5) * sin),
                 ],
-                Stroke::new(1.8, self.pal.text.gamma_multiply(0.85)),
+                Stroke::new(1.6, self.pal.text_tertiary),
             );
         }
 
-        // Value arc: soft halo, then the crisp colored arc with a round tip.
+        // Value arc with rounded caps.
         let pct = self.percent.clamp(0.0, 100.0);
-        if pct > 0.4 {
-            let end = start + sweep * pct / 100.0;
-            painter.add(Shape::line(
-                arc_points(center, radius, start, end, 72),
-                Stroke::new(thickness + 5.0, self.color.gamma_multiply(0.14)),
+        if pct > 0.5 {
+            let a1 = a0 + sweep * pct / 100.0;
+            p.add(Shape::line(
+                arc(c, r, a0, a1, 96),
+                Stroke::new(th, self.color),
             ));
-            painter.add(Shape::line(
-                arc_points(center, radius, start, end, 72),
-                Stroke::new(thickness, self.color),
-            ));
-            let a = deg2rad(end);
-            painter.circle_filled(
-                Pos2::new(center.x + radius * a.cos(), center.y + radius * a.sin()),
-                thickness / 2.0,
-                self.color,
-            );
+            for a in [rad(a0), rad(a1)] {
+                p.circle_filled(
+                    Pos2::new(c.x + r * a.cos(), c.y + r * a.sin()),
+                    th / 2.0,
+                    self.color,
+                );
+            }
         }
 
-        // Center readout — monospace, like a machined LCD.
-        let cy = center.y - if self.sub_text.is_some() { 7.0 } else { 4.0 };
-        painter.text(
-            Pos2::new(center.x, cy),
+        // Core readout.
+        p.text(
+            Pos2::new(c.x, c.y - 2.0),
             Align2::CENTER_CENTER,
-            self.value_text,
-            FontId::monospace(20.0),
+            self.value,
+            FontId::monospace(FONT_DISPLAY),
             self.pal.text,
         );
-        painter.text(
-            Pos2::new(center.x, cy + 15.0),
+        p.text(
+            Pos2::new(c.x, c.y + 19.0),
             Align2::CENTER_CENTER,
-            self.unit_text,
-            FontId::monospace(7.5),
+            self.unit,
+            FontId::proportional(FONT_MICRO),
             self.pal.text_tertiary,
         );
-        if let Some(sub) = self.sub_text {
-            painter.text(
-                Pos2::new(center.x, center.y + radius * 0.62),
-                Align2::CENTER_CENTER,
-                sub,
-                FontId::proportional(9.5),
-                self.pal.text_secondary,
-            );
-        }
     }
 }
 
-/// Three-segment mode selector (System / Performance / Manual) with a
-/// tinted selected pill instead of a solid block.
+/// Apple-style segmented control: a recessed track with a raised capsule on
+/// the selected segment. `id` must be unique per instance.
 pub struct Segmented<'a> {
+    pub id: egui::Id,
     pub options: &'a [&'a str],
     pub selected: usize,
     pub pal: Palette,
-    pub width: f32,
 }
 
 impl Segmented<'_> {
     pub fn show(&self, ui: &mut egui::Ui) -> Option<usize> {
         let n = self.options.len().max(1);
-        let h = 27.0;
-        let seg_w = self.width / n as f32;
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(self.width, h), Sense::hover());
-        let painter = ui.painter_at(rect);
+        let h = 28.0;
+        let w = ui.available_width();
+        let seg_w = w / n as f32;
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+        let p = ui.painter_at(rect);
 
-        painter.rect_filled(rect, 9.0, self.pal.track);
+        p.rect_filled(rect, 8.0, self.pal.track);
 
-        let sel_rect = Rect::from_min_size(
+        let sel = Rect::from_min_size(
             Pos2::new(rect.left() + self.selected as f32 * seg_w + 2.0, rect.top() + 2.0),
             Vec2::new(seg_w - 4.0, h - 4.0),
         );
-        painter.rect_filled(sel_rect, 7.0, self.pal.accent.gamma_multiply(0.16));
-        // Thin accent ring around the selected pill.
-        let s = sel_rect;
-        for seg in [
-            [Pos2::new(s.left(), s.top()), Pos2::new(s.right(), s.top())],
-            [Pos2::new(s.left(), s.bottom()), Pos2::new(s.right(), s.bottom())],
-            [Pos2::new(s.left(), s.top()), Pos2::new(s.left(), s.bottom())],
-            [Pos2::new(s.right(), s.top()), Pos2::new(s.right(), s.bottom())],
-        ] {
-            painter.line_segment(seg, Stroke::new(1.0, self.pal.accent.gamma_multiply(0.7)));
+        let capsule = if self.pal.dark {
+            Color32::from_rgb(0x63, 0x63, 0x66)
+        } else {
+            self.pal.surface
+        };
+        p.rect_filled(sel, 6.0, capsule);
+        if !self.pal.dark {
+            p.rect_stroke(
+                sel,
+                6.0,
+                Stroke::new(0.5, Color32::from_black_alpha(18)),
+                egui::StrokeKind::Inside,
+            );
         }
 
-        let mut clicked: Option<usize> = None;
-        for (idx, label) in self.options.iter().enumerate() {
+        let mut clicked = None;
+        for (i, label) in self.options.iter().enumerate() {
             let area = Rect::from_min_size(
-                Pos2::new(rect.left() + idx as f32 * seg_w, rect.top()),
+                Pos2::new(rect.left() + i as f32 * seg_w, rect.top()),
                 Vec2::new(seg_w, h),
             );
-            let resp = ui.interact(area, egui::Id::new(("seg", idx as u64)), Sense::click());
+            let resp = ui.interact(area, self.id.with(i), Sense::click());
             if resp.clicked() {
-                clicked = Some(idx);
+                clicked = Some(i);
             }
-            let color = if idx == self.selected {
-                self.pal.accent
-            } else if resp.hovered() {
+            let color = if i == self.selected {
                 self.pal.text
-            } else {
+            } else if resp.hovered() {
                 self.pal.text_secondary
+            } else {
+                self.pal.text_tertiary
             };
-            painter.text(
+            p.text(
                 area.center(),
                 Align2::CENTER_CENTER,
-                *label,
-                FontId::proportional(11.5),
+                label,
+                FontId::proportional(FONT_LABEL),
                 color,
             );
         }
@@ -206,109 +163,49 @@ impl Segmented<'_> {
     }
 }
 
-/// Sensor cell: monospace thermal value, engraved label and a thin
-/// temperature-positioned bar along the bottom edge.
-pub struct SensorCell<'a> {
-    pub value_text: &'a str,
-    pub label_text: &'a str,
-    pub color: Color32,
-    pub temp: f64,
-    pub pal: Palette,
+/// Status dot with a soft halo.
+pub fn dot(ui: &mut egui::Ui, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+    let p = ui.painter();
+    p.circle_filled(rect.center(), 5.0, color.gamma_multiply(0.18));
+    p.circle_filled(rect.center(), 2.8, color);
 }
 
-impl SensorCell<'_> {
-    pub fn show(&self, ui: &mut egui::Ui, width: f32) {
-        let desired = Vec2::new(width, 56.0);
-        let (rect, _) = ui.allocate_exact_size(desired, Sense::hover());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 10.0, self.pal.panel);
-
-        painter.text(
-            Pos2::new(rect.left() + 11.0, rect.top() + 16.0),
-            Align2::LEFT_CENTER,
-            self.value_text,
-            FontId::monospace(14.0),
-            self.color,
-        );
-        painter.text(
-            Pos2::new(rect.left() + 11.0, rect.top() + 34.0),
-            Align2::LEFT_CENTER,
-            self.label_text,
-            FontId::proportional(9.5),
-            self.pal.text_secondary,
-        );
-
-        // Thermal bar: position encodes the temperature on the same ramp
-        // (38 °C … 95 °C) as its color.
-        let track = Rect::from_min_max(
-            Pos2::new(rect.left() + 11.0, rect.bottom() - 8.0),
-            Pos2::new(rect.right() - 11.0, rect.bottom() - 5.5),
-        );
-        painter.rect_filled(track, 1.25, self.pal.track);
-        let f = ((self.temp - 38.0) / 57.0).clamp(0.05, 1.0) as f32;
-        let fill = Rect::from_min_max(track.min, Pos2::new(track.left() + track.width() * f, track.max.y));
-        painter.rect_filled(fill, 1.25, self.color);
-    }
+/// 1 px horizontal hairline spanning the remaining width.
+pub fn hline(ui: &mut egui::Ui, pal: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, pal.hairline);
 }
 
-/// Horizontal load meter used in the hero card: micro label, monospace
-/// value and a 4 px bar.
-pub fn meter(ui: &mut egui::Ui, width: f32, label: &str, value: &str, pct: f64, color: Color32, pal: &Palette) {
-    ui.allocate_ui(vec2(width, 44.0), |ui| {
-        ui.horizontal(|ui| {
-            micro_label(ui, label, pal);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(value).font(FontId::monospace(13.5)).strong().color(color));
-            });
-        });
-        ui.add_space(2.0);
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 2.0, pal.track);
-        let f = (pct / 100.0).clamp(0.0, 1.0) as f32;
-        if f > 0.01 {
-            let fill = Rect::from_min_max(rect.min, Pos2::new(rect.left() + rect.width() * f, rect.max.y));
-            painter.rect_filled(fill, 2.0, color);
-        }
-    });
+/// Editing order matters: draw a vertical hairline of explicit height.
+pub fn vline(ui: &mut egui::Ui, pal: &Palette, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, pal.hairline);
 }
 
-/// The signature element: a slim thermal ramp strip with a position marker
-/// showing where the current temperature sits (38–95 °C domain).
-pub fn thermal_strip(ui: &mut egui::Ui, width: f32, temp: f64, pal: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 9.0), Sense::hover());
-    let painter = ui.painter_at(rect);
-    let bar_h = 5.0;
-    let y = rect.center().y - bar_h / 2.0;
-    let segments = 48;
-    for i in 0..segments {
-        let f = i as f32 / segments as f32;
-        let x0 = rect.left() + rect.width() * f;
-        let seg = Rect::from_min_max(
-            Pos2::new(x0, y),
-            Pos2::new(x0 + rect.width() / segments as f32 + 0.75, y + bar_h),
-        );
-        painter.rect_filled(seg, 0.0, theme::thermal_color(38.0 + 57.0 * f as f64));
-    }
-    // Position marker.
-    let f = ((temp - 38.0) / 57.0).clamp(0.0, 1.0) as f32;
-    let mx = rect.left() + rect.width() * f;
-    painter.rect_filled(
-        Rect::from_min_size(Pos2::new(mx - 1.25, rect.top()), Vec2::new(2.5, 9.0)),
-        1.0,
-        pal.text,
-    );
+/// Small quiet pill button for header toggles.
+pub fn pill(ui: &mut egui::Ui, label: &str, pal: &Palette) -> Response {
+    let text = RichText::new(label)
+        .size(FONT_LABEL)
+        .color(pal.text_secondary);
+    ui.add(
+        egui::Button::new(text)
+            .fill(pal.surface)
+            .corner_radius(7.0)
+            .stroke(Stroke::new(1.0, pal.hairline))
+            .min_size(vec2(0.0, 24.0)),
+    )
 }
 
-/// Format RPM with a thousands separator: 1842 -> "1,842".
-pub fn fmt_rpm(rpm: f64) -> String {
-    let n = rpm.round() as i64;
-    let neg = n < 0;
-    let digits = n.abs().to_string();
-    let mut out = String::new();
-    for (idx, ch) in digits.chars().enumerate() {
-        if idx > 0 && (digits.len() - idx) % 3 == 0 {
-            out.push(',');
+/// Thousands-separated integer: 3381 -> "3,381".
+pub fn thousands(n: f64) -> String {
+    let v = n.round() as i64;
+    let neg = v < 0;
+    let d = v.abs().to_string();
+    let mut out = String::with_capacity(d.len() + d.len() / 3);
+    for (i, ch) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i) % 3 == 0 {
+            out.push('\u{202F}'); // narrow no-break space: visible in both faces
         }
         out.push(ch);
     }
@@ -319,20 +216,47 @@ pub fn fmt_rpm(rpm: f64) -> String {
     }
 }
 
-/// Status dot with a soft halo.
-pub fn status_dot(ui: &mut egui::Ui, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-    let painter = ui.painter();
-    painter.circle_filled(rect.center(), 5.5, color.gamma_multiply(0.16));
-    painter.circle_filled(rect.center(), 3.0, color);
+/// A thin horizontal bar used inside cards for loads / thermal position.
+pub fn bar(ui: &mut egui::Ui, width: f32, pct: f64, color: Color32, track: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 2.0, track);
+    let f = (pct / 100.0).clamp(0.0, 1.0) as f32;
+    if f > 0.01 {
+        p.rect_filled(
+            Rect::from_min_max(rect.min, Pos2::new(rect.left() + rect.width() * f, rect.max.y)),
+            2.0,
+            color,
+        );
+    }
 }
 
-/// Small quiet pill button used for header/footer toggles.
-pub fn ghost_button(ui: &mut egui::Ui, label: &str, pal: &Palette) -> Response {
-    let text = RichText::new(label).size(11.0).color(pal.text_secondary);
-    let btn = egui::Button::new(text)
-        .fill(pal.panel)
-        .corner_radius(9.0)
-        .stroke(Stroke::new(1.0, pal.hairline));
-    ui.add(btn)
+/// Thermal ramp strip with a marker showing where a temperature sits
+/// (44–92 °C domain), matching `theme::thermal_color`.
+pub fn thermal_strip(ui: &mut egui::Ui, width: f32, temp: f64, pal: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
+    let p = ui.painter_at(rect);
+    const SEGMENTS: usize = 60;
+    let seg_w = rect.width() / SEGMENTS as f32;
+    for i in 0..SEGMENTS {
+        let f = i as f32 / SEGMENTS as f32;
+        p.rect_filled(
+            Rect::from_min_size(
+                Pos2::new(rect.left() + seg_w * i as f32, rect.top()),
+                Vec2::new(seg_w + 0.6, rect.height()),
+            ),
+            0.0,
+            theme::thermal_color(44.0 + 48.0 * f as f64),
+        );
+    }
+    let f = ((temp - 44.0) / 48.0).clamp(0.0, 1.0) as f32;
+    let x = rect.left() + rect.width() * f;
+    p.rect_filled(
+        Rect::from_min_size(
+            Pos2::new(x - 1.0, rect.top() - 2.0),
+            Vec2::new(2.0, rect.height() + 4.0),
+        ),
+        1.0,
+        pal.text,
+    );
 }

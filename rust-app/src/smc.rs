@@ -25,12 +25,18 @@ const KERNEL_INDEX_SMC: u32 = 2;
 
 #[link(name = "IOKit", kind = "framework")]
 unsafe extern "C" {
-    fn IOServiceMatching(name: *const std::ffi::c_char) -> IoService;
-    fn IOServiceGetMatchingService(main_port: IoService, matching: IoService) -> IoService;
+    // NOTE: IOServiceMatching returns a CFMutableDictionaryRef — a full-width
+    // pointer. It must NOT be typed as `mach_port_t` (u32), or the pointer is
+    // truncated and CoreFoundation dereferences garbage (EXC_BAD_ACCESS).
+    fn IOServiceMatching(name: *const std::ffi::c_char) -> *mut std::ffi::c_void;
+    fn IOServiceGetMatchingService(
+        main_port: mach_port_t,
+        matching: *const std::ffi::c_void,
+    ) -> IoService;
     fn IOObjectRelease(object: IoService) -> KernReturn;
     fn IOServiceOpen(
         device: IoService,
-        owning_task: IoService,
+        owning_task: mach_port_t,
         type_: u32,
         connect: *mut IoConnect,
     ) -> KernReturn;
@@ -176,7 +182,7 @@ impl Smc {
         unsafe {
             let name = std::ffi::CString::new("AppleSMC").unwrap();
             let matching = IOServiceMatching(name.as_ptr());
-            if matching == 0 {
+            if matching.is_null() {
                 return false;
             }
             let service = IOServiceGetMatchingService(0, matching);
