@@ -49,8 +49,9 @@ class SteplessSlider: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let cy = bounds.height / 2
         let w = bounds.width
-        let trackH: CGFloat = 6
-        let thumbR: CGFloat = 9
+        // 尺寸随高度自适应：16pt 高时轨道约 4pt、手柄半径约 6.5pt。
+        let trackH = max(3, min(6, bounds.height * 0.28))
+        let thumbR = max(4, min(7, bounds.height / 2 - 1.5))
         let pct = CGFloat(displayPercent)
         let activeEnd = w * pct
 

@@ -42,6 +42,7 @@ struct SystemData {
     var memUsage: Double = 0
     var maxTemp: Double = 0
     var maxTempName: String = ""
+    var connected: Bool = false
 }
 
 // MARK: - AppDelegate
@@ -152,7 +153,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.mainViewController = vc
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 720),
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 880),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -163,10 +164,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
-        window.minSize = NSSize(width: 480, height: 600)
-        window.contentViewController = vc
+        window.minSize = NSSize(width: 520, height: 620)
+        // 用 contentView 直接装配（而非 contentViewController），由窗口驱动内容尺寸；
+        // 内容宽度在 MainViewController 中用显式常量跟随窗口，避免自引用宽度链收缩窗口。
+        window.contentView = vc.view
+        window.setContentSize(NSSize(width: 620, height: 880))
         window.makeKeyAndOrderFront(self)
         mainWindow = window
+
+        // 让窗口跟随用户设定的主题偏好（浅色/深色/跟随系统）。
+        NSApp.appearance = AppTheme.pal.appearance
+        vc.refreshAppearance()
+        // 监听系统外观变化：KVO NSApp.effectiveAppearance（偏好为 .system 时生效）。
+        NSApp.addObserver(self, forKeyPath: "effectiveAppearance",
+                          options: [.new], context: nil)
+    }
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?,
+                               change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        if keyPath == "effectiveAppearance" && ThemePref.current() == .system {
+            NSApp.appearance = AppTheme.pal.appearance
+            NotificationCenter.default.post(name: .palDidChange, object: nil)
+        }
+    }
+
+    deinit {
+        NSApp.removeObserver(self, forKeyPath: "effectiveAppearance")
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -446,7 +469,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             cpuUsage: simCpuUsage,
             memUsage: 45,
             maxTemp: simSensors.first?.value ?? 0,
-            maxTempName: simSensors.first?.name ?? ""
+            maxTempName: simSensors.first?.name ?? "",
+            connected: true
         )
         mainViewController?.updateData(currentData)
         updateStatusMenu()
@@ -471,7 +495,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             objc_sync_exit(self)
 
             let smc = SMCBridge.shared
-            _ = smc.open()
+            let connected = smc.open()
 
             let fans = smc.getAllFans()
             let sensors = smc.getAllTemperatures()
@@ -499,7 +523,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 cpuUsage: cpuUsage,
                 memUsage: memUsage,
                 maxTemp: Double(maxTemp),
-                maxTempName: maxTempName
+                maxTempName: maxTempName,
+                connected: connected
             )
 
             DispatchQueue.main.async {

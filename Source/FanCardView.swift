@@ -1,437 +1,341 @@
 import Cocoa
 
-// MARK: - 风扇卡片视图
+// MARK: - 千位分隔（Rust 版 thousands：每 3 位插入窄空格 U+202F）
 
-protocol FanCardDelegate: AnyObject {
-    func fanCard(_ card: FanCardView, setSpeed fanId: Int, rpm: Double, completion: @escaping (Bool) -> Void)
-    func fanCard(_ card: FanCardView, setMode fanId: Int, mode: FanMode, completion: @escaping (Bool) -> Void)
+func thousands(_ v: Double) -> String {
+    let n = Int(v.rounded())
+    let neg = n < 0
+    let digits = String(abs(n))
+    var out = ""
+    for (i, ch) in digits.enumerated() {
+        if i > 0 && (digits.count - i) % 3 == 0 { out.append("\u{202F}") }
+        out.append(ch)
+    }
+    return (neg ? "-" : "") + out
 }
 
-class FanCardView: NSView {
-    weak var delegate: FanCardDelegate?
+// MARK: - 回调
 
-    private var fan: FanData
+protocol FanColumnDelegate: AnyObject {
+    func fanColumnSetMode(_ column: FanColumnView, fanId: Int, mode: FanMode, completion: @escaping (Bool) -> Void)
+    func fanColumnSetSpeed(_ column: FanColumnView, fanId: Int, rpm: Double, completion: @escaping (Bool) -> Void)
+}
+
+// MARK: - 单个风扇列
+
+/// Rust 版 `fan_column` 的 AppKit 实现：Dial 在上，控件在下，整列居中。
+/// 多个风扇列由 MainViewController 放进「同一张卡片」里横向排列。
+class FanColumnView: NSView {
+    weak var delegate: FanColumnDelegate?
+
+    private let fanId: Int
     private var mode: FanMode
-    private var sliderPercent: Double
+    private var minSpeed: Double
+    private var maxSpeed: Double
+    private var targetSpeed: Double
     private var isDragging = false
+    private var lastFan: FanData?
 
-    private let dotView = NSView(frame: .zero)
+    private let columnWidth: CGFloat
+    private let dialSize: CGFloat
+
+    private let dial = DialView(frame: .zero)
     private let nameLabel = NSTextField(labelWithString: "")
-    private let statusLabel = NSTextField(labelWithString: "")
-    private let systemButton = NSButton(frame: .zero)
-    private let performanceButton = NSButton(frame: .zero)
-    private let manualButton = NSButton(frame: .zero)
-    private let rpmLabel = NSTextField(labelWithString: "")
-    private let rpmUnitLabel = NSTextField(labelWithString: "RPM")
-    private let pctLabel = NSTextField(labelWithString: "")
-    private let slider = SteplessSlider(frame: .zero)
     private let rangeLabel = NSTextField(labelWithString: "")
-    private let targetLabel = NSTextField(labelWithString: "")
+    private let segContainer = NSView(frame: .zero)
+    private let segIndicator = NSView(frame: .zero)
+    private let systemButton = NSButton()
+    private let performanceButton = NSButton()
+    private let manualButton = NSButton()
+    private let slider = SteplessSlider(frame: .zero)
+    private let sliderContainer = NonMovableContainer(frame: .zero)
+    private let hintLabel = NSTextField(labelWithString: "")
+    private var segTitles: [String] = []
 
-    init(fan: FanData) {
-        self.fan = fan
+    private var segButtons: [NSButton] { [systemButton, performanceButton, manualButton] }
+    private var modeIndex: Int {
+        switch mode {
+        case .system: return 0
+        case .performance: return 1
+        case .manual: return 2
+        }
+    }
+
+    // MARK: Init
+
+    init(fan: FanData, columnWidth: CGFloat) {
+        self.fanId = fan.id
         self.mode = fan.mode
-        // 手动模式从 0 RPM 开始，其他模式从 minSpeed 开始
-        self.sliderPercent = FanCardView.rpmToPercent(fan.targetSpeed, minSpeed: 0, maxSpeed: fan.maxSpeed)
+        self.minSpeed = fan.minSpeed
+        self.maxSpeed = fan.maxSpeed
+        self.targetSpeed = fan.targetSpeed
+        self.columnWidth = columnWidth
+        self.dialSize = min(columnWidth, 180)
         super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        build()
+        updateFan(fan)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    // MARK: Build
+
+    private func build() {
         wantsLayer = true
-        layer?.backgroundColor = AppTheme.bgCard.cgColor
-        layer?.cornerRadius = 14
-        layer?.borderWidth = 1
-        layer?.borderColor = AppTheme.hairline.cgColor
-        setupSubviews()
-        updateUI()
-    }
+        layer?.backgroundColor = .clear
+        widthAnchor.constraint(equalToConstant: columnWidth).isActive = true
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) not supported")
-    }
+        styleLabel(nameLabel, size: 12.5, color: AppTheme.pal.text)
+        styleLabel(rangeLabel, size: 10, color: AppTheme.pal.textTertiary)
+        styleLabel(hintLabel, size: 10, color: AppTheme.pal.textTertiary)
+        nameLabel.alignment = .center
+        rangeLabel.alignment = .center
+        hintLabel.alignment = .center
+        for l in [nameLabel, rangeLabel, hintLabel] {
+            l.lineBreakMode = .byTruncatingTail
+            l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
 
-    // MARK: - Setup
+        dial.translatesAutoresizingMaskIntoConstraints = false
+        dial.widthAnchor.constraint(equalToConstant: dialSize).isActive = true
+        dial.heightAnchor.constraint(equalToConstant: dialSize).isActive = true
 
-    private func setupSubviews() {
-        let container = NSStackView(frame: .zero)
-        container.orientation = .vertical
-        container.alignment = .width
-        container.spacing = 0
-        container.distribution = .fill
-        container.translatesAutoresizingMaskIntoConstraints = false
-        container.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 16, right: 18)
-        addSubview(container)
+        buildSegmented()
+        buildSlider()
 
-        // --- Top row: dot + name + status + mode toggle ---
-        dotView.wantsLayer = true
-        dotView.layer?.cornerRadius = 4
-        dotView.layer?.backgroundColor = AppTheme.fanColor(fan.speedPercent).cgColor
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(dial)
+        stack.setCustomSpacing(8, after: dial)
+        stack.addArrangedSubview(nameLabel)
+        stack.setCustomSpacing(2, after: nameLabel)
+        stack.addArrangedSubview(rangeLabel)
+        stack.setCustomSpacing(12, after: rangeLabel)
+        stack.addArrangedSubview(segContainer)
+        stack.setCustomSpacing(10, after: segContainer)
+        stack.addArrangedSubview(sliderContainer)
+        stack.setCustomSpacing(3, after: sliderContainer)
+        stack.addArrangedSubview(hintLabel)
 
-        configureLabel(nameLabel, fontSize: 14, weight: .semibold, color: AppTheme.textPrimary)
-        configureLabel(statusLabel, fontSize: 12, weight: .medium, color: AppTheme.textTertiary)
-
-        let modeToggle = createModeToggle()
-
-        let headerRow = NSStackView(frame: .zero)
-        headerRow.orientation = .horizontal
-        headerRow.spacing = 10
-        headerRow.alignment = .centerY
-        headerRow.distribution = .fill
-        headerRow.addArrangedSubview(dotView)
-        headerRow.addArrangedSubview(nameLabel)
-        headerRow.addArrangedSubview(statusLabel)
-        headerRow.addArrangedSubview(modeToggle)
-
-        nameLabel.setContentHuggingPriority(.required, for: .horizontal)
-        nameLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        modeToggle.setContentHuggingPriority(.required, for: .horizontal)
-        modeToggle.setContentCompressionResistancePriority(.required, for: .horizontal)
-        container.addArrangedSubview(headerRow)
-
-        // --- Mid row: big RPM + percent ---
-        let midRow = NSStackView(frame: .zero)
-        midRow.orientation = .horizontal
-        midRow.spacing = 4
-        midRow.alignment = .firstBaseline
-        midRow.distribution = .fill
-
-        configureLabel(rpmLabel, fontSize: 34, weight: .bold, color: AppTheme.textPrimary)
-        rpmLabel.alignment = .left
-        configureLabel(rpmUnitLabel, fontSize: 13, weight: .semibold, color: AppTheme.textQuaternary)
-
-        let midSpacer = NSView()
-        midSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        midSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        configureLabel(pctLabel, fontSize: 13, weight: .semibold, color: AppTheme.textSecondary)
-
-        midRow.addArrangedSubview(rpmLabel)
-        midRow.addArrangedSubview(rpmUnitLabel)
-        midRow.addArrangedSubview(midSpacer)
-        midRow.addArrangedSubview(pctLabel)
-
-        let midContainer = NSView(frame: .zero)
-        midContainer.addSubview(midRow)
-        midRow.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
         NSLayoutConstraint.activate([
-            midRow.topAnchor.constraint(equalTo: midContainer.topAnchor, constant: 14),
-            midRow.leadingAnchor.constraint(equalTo: midContainer.leadingAnchor),
-            midRow.trailingAnchor.constraint(equalTo: midContainer.trailingAnchor),
-            midRow.bottomAnchor.constraint(equalTo: midContainer.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        container.addArrangedSubview(midContainer)
+    }
 
-        // --- Slider ---
-        slider.minValue = 0
-        slider.maxValue = 100
-        slider.value = sliderPercent
+    private func buildSegmented() {
+        segContainer.translatesAutoresizingMaskIntoConstraints = false
+        segContainer.wantsLayer = true
+        segContainer.layer?.cornerRadius = 8
+        segContainer.layer?.backgroundColor = AppTheme.pal.track.cgColor
+        segContainer.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        segContainer.widthAnchor.constraint(equalToConstant: columnWidth).isActive = true
+
+        segIndicator.wantsLayer = true
+        segIndicator.layer?.cornerRadius = 6
+
+        segTitles = [L("fan.mode.system"), L("fan.mode.performance"), L("fan.mode.manual")]
+        let actions: [Selector] = [#selector(systemTapped), #selector(performanceTapped), #selector(manualTapped)]
+        for (i, b) in segButtons.enumerated() {
+            b.isBordered = false
+            b.bezelStyle = .regularSquare
+            b.setButtonType(.momentaryChange)
+            b.target = self
+            b.action = actions[i]
+            b.translatesAutoresizingMaskIntoConstraints = false
+        }
+
+        let btnRow = NSStackView(views: segButtons)
+        btnRow.orientation = .horizontal
+        btnRow.distribution = .fillEqually
+        btnRow.spacing = 0
+        btnRow.translatesAutoresizingMaskIntoConstraints = false
+
+        segContainer.addSubview(segIndicator)
+        segContainer.addSubview(btnRow)
+        NSLayoutConstraint.activate([
+            btnRow.leadingAnchor.constraint(equalTo: segContainer.leadingAnchor),
+            btnRow.trailingAnchor.constraint(equalTo: segContainer.trailingAnchor),
+            btnRow.topAnchor.constraint(equalTo: segContainer.topAnchor),
+            btnRow.bottomAnchor.constraint(equalTo: segContainer.bottomAnchor),
+        ])
+    }
+
+    private func buildSlider() {
+        sliderContainer.translatesAutoresizingMaskIntoConstraints = false
+        sliderContainer.widthAnchor.constraint(equalToConstant: columnWidth).isActive = true
+        sliderContainer.heightAnchor.constraint(equalToConstant: 16).isActive = true
+
         slider.translatesAutoresizingMaskIntoConstraints = false
-        slider.activeColor = modeColor()
-        slider.inactiveColor = NSColor(white: 0, alpha: 0.06)
-        slider.onChangeStart = { [weak self] _ in
-            guard let self = self else { return }
-            if self.mode != .manual {
-                self.mode = .manual
-                self.updateModeButtons()
-                self.delegate?.fanCard(self, setMode: self.fan.id, mode: .manual) { _ in }
-            }
-            self.isDragging = true
-        }
-        slider.onChanged = { [weak self] val in
-            guard let self = self else { return }
-            self.sliderPercent = val
-            self.updateSliderDisplay()
-        }
-        slider.onChangeEnd = { [weak self] val in
-            guard let self = self else { return }
-            self.isDragging = false
-            let rpm = self.percentToRpm(val)
-            self.delegate?.fanCard(self, setSpeed: self.fan.id, rpm: rpm) { ok in
-                if !ok { self.showError(L("fan.error.set_speed")) }
-            }
-        }
+        slider.activeColor = AppTheme.pal.accent
+        slider.inactiveColor = AppTheme.pal.track
+        slider.onChangeStart = { [weak self] _ in self?.isDragging = true }
+        slider.onChanged = { [weak self] v in self?.onSliderChanged(v) }
+        slider.onChangeEnd = { [weak self] v in self?.onSliderEnded(v) }
 
-        let sliderContainer = NonMovableContainer()
         sliderContainer.addSubview(slider)
         NSLayoutConstraint.activate([
-            slider.topAnchor.constraint(equalTo: sliderContainer.topAnchor, constant: 6),
             slider.leadingAnchor.constraint(equalTo: sliderContainer.leadingAnchor),
             slider.trailingAnchor.constraint(equalTo: sliderContainer.trailingAnchor),
+            slider.topAnchor.constraint(equalTo: sliderContainer.topAnchor),
             slider.bottomAnchor.constraint(equalTo: sliderContainer.bottomAnchor),
-            slider.heightAnchor.constraint(equalToConstant: 32),
-        ])
-        container.addArrangedSubview(sliderContainer)
-
-        // --- Foot row: range + target ---
-        let footRow = NSStackView(frame: .zero)
-        footRow.orientation = .horizontal
-        footRow.spacing = 0
-        footRow.alignment = .centerY
-        footRow.distribution = .fill
-
-        configureLabel(rangeLabel, fontSize: 12, weight: .regular, color: AppTheme.textTertiary)
-        configureLabel(targetLabel, fontSize: 12, weight: .semibold, color: AppTheme.accentBlue)
-
-        let footSpacer = NSView()
-        footSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        footSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        footRow.addArrangedSubview(rangeLabel)
-        footRow.addArrangedSubview(footSpacer)
-        footRow.addArrangedSubview(targetLabel)
-
-        let footContainer = NSView(frame: .zero)
-        footContainer.addSubview(footRow)
-        footRow.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            footRow.topAnchor.constraint(equalTo: footContainer.topAnchor, constant: 14),
-            footRow.leadingAnchor.constraint(equalTo: footContainer.leadingAnchor),
-            footRow.trailingAnchor.constraint(equalTo: footContainer.trailingAnchor),
-            footRow.bottomAnchor.constraint(equalTo: footContainer.bottomAnchor),
-        ])
-        container.addArrangedSubview(footContainer)
-
-        // Constraints
-        NSLayoutConstraint.activate([
-            container.topAnchor.constraint(equalTo: topAnchor),
-            container.leadingAnchor.constraint(equalTo: leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: trailingAnchor),
-            container.bottomAnchor.constraint(equalTo: bottomAnchor),
-            dotView.widthAnchor.constraint(equalToConstant: 8),
-            dotView.heightAnchor.constraint(equalToConstant: 8),
-            headerRow.widthAnchor.constraint(equalTo: container.widthAnchor, constant: -36),
-            midRow.widthAnchor.constraint(equalTo: container.widthAnchor, constant: -36),
-            sliderContainer.widthAnchor.constraint(equalTo: container.widthAnchor, constant: -36),
-            footRow.widthAnchor.constraint(equalTo: container.widthAnchor, constant: -36),
         ])
     }
 
-    private func configureLabel(_ label: NSTextField, fontSize: CGFloat, weight: NSFont.Weight = .regular, color: NSColor) {
-        label.font = NSFont.systemFont(ofSize: fontSize, weight: weight)
+    private func styleLabel(_ label: NSTextField, size: CGFloat, color: NSColor) {
+        label.font = .systemFont(ofSize: size, weight: .regular)
         label.textColor = color
-        label.backgroundColor = .clear
-        label.isBezeled = false
-        label.isSelectable = false
         label.isEditable = false
+        label.isSelectable = false
+        label.isBezeled = false
+        label.drawsBackground = false
+        label.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    private func createModeToggle() -> NSView {
-        let container = NSView(frame: .zero)
-        container.wantsLayer = true
-        container.layer?.backgroundColor = AppTheme.bgSegment.cgColor
-        container.layer?.cornerRadius = 8
+    // MARK: 数据更新
 
-        let stack = NSStackView(frame: .zero)
-        stack.orientation = .horizontal
-        stack.spacing = 0
-        stack.distribution = .fillEqually
-        stack.translatesAutoresizingMaskIntoConstraints = false
+    func updateFan(_ fan: FanData) {
+        lastFan = fan
+        mode = fan.mode
+        minSpeed = fan.minSpeed
+        maxSpeed = fan.maxSpeed
+        targetSpeed = fan.targetSpeed
 
-        configureModeButton(systemButton, title: L("fan.mode.system"), action: #selector(systemTapped))
-        configureModeButton(performanceButton, title: L("fan.mode.performance"), action: #selector(performanceTapped))
-        configureModeButton(manualButton, title: L("fan.mode.manual"), action: #selector(manualTapped))
-
-        stack.addArrangedSubview(systemButton)
-        stack.addArrangedSubview(performanceButton)
-        stack.addArrangedSubview(manualButton)
-        container.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 2),
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 2),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -2),
-            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -2),
-            container.widthAnchor.constraint(equalToConstant: 168),
-            container.heightAnchor.constraint(equalToConstant: 28),
-            systemButton.heightAnchor.constraint(equalToConstant: 24),
-            performanceButton.heightAnchor.constraint(equalToConstant: 24),
-            manualButton.heightAnchor.constraint(equalToConstant: 24),
-        ])
-        return container
-    }
-
-    private func configureModeButton(_ button: NSButton, title: String, action: Selector) {
-        button.title = title
-        button.isBordered = false
-        button.target = self
-        button.action = action
-        button.font = NSFont.systemFont(ofSize: 11, weight: .semibold)
-        button.contentTintColor = AppTheme.textTertiary
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 6
-    }
-
-    // MARK: - Actions
-
-    @objc private func systemTapped() {
-        mode = .system
-        updateModeButtons()
-        delegate?.fanCard(self, setMode: fan.id, mode: .system) { [weak self] ok in
-            guard let self = self else { return }
-            if !ok { self.showError(L("fan.error.system_mode")) }
-        }
-    }
-
-    @objc private func performanceTapped() {
-        mode = .performance
-        updateModeButtons()
-        delegate?.fanCard(self, setMode: fan.id, mode: .performance) { [weak self] ok in
-            guard let self = self else { return }
-            if !ok { self.showError(L("fan.error.performance_mode")) }
-        }
-    }
-
-    @objc private func manualTapped() {
-        mode = .manual
-        // 手动模式从 0 RPM 开始，保持当前滑块位置对应的 RPM
-        sliderPercent = FanCardView.rpmToPercent(fan.actualSpeed, minSpeed: 0, maxSpeed: fan.maxSpeed)
-        updateModeButtons()
-        updateSliderDisplay()
-        let rpm = percentToRpm(sliderPercent)
-        delegate?.fanCard(self, setSpeed: fan.id, rpm: rpm) { [weak self] ok in
-            guard let self = self else { return }
-            if !ok { self.showError(L("fan.error.set_speed")) }
-        }
-    }
-
-    // MARK: - Update
-
-    func updateFan(_ newFan: FanData) {
-        let modeChanged = newFan.mode != fan.mode
-        fan = newFan
-        if modeChanged {
-            mode = newFan.mode
-            updateModeButtons()
-        }
-        if !isDragging {
-            if modeChanged || mode != .manual {
-                let sourceSpeed: Double
-                if mode == .manual {
-                    sourceSpeed = newFan.targetSpeed
-                } else if mode == .performance {
-                    sourceSpeed = newFan.targetSpeed
-                } else {
-                    sourceSpeed = newFan.actualSpeed
-                }
-                // 手动模式从 0 开始，其他模式从 minSpeed 开始
-                let minSpd: Double = mode == .manual ? 0 : newFan.minSpeed
-                sliderPercent = FanCardView.rpmToPercent(sourceSpeed, minSpeed: minSpd, maxSpeed: newFan.maxSpeed)
-            }
-        }
-        updateUI()
-    }
-
-    private func updateUI() {
-        nameLabel.stringValue = fan.name
-
-        // Status text
-        switch mode {
-        case .system:
-            statusLabel.stringValue = L("fan.mode.system_status")
-            statusLabel.textColor = AppTheme.textTertiary
-        case .performance:
-            statusLabel.stringValue = L("fan.mode.performance_status")
-            statusLabel.textColor = AppTheme.accentOrange
-        case .manual:
-            statusLabel.stringValue = L("fan.mode.manual_status", Int(percentToRpm(sliderPercent).rounded()))
-            statusLabel.textColor = AppTheme.accentBlue
-        }
-
-        // Dot color
-        dotView.layer?.backgroundColor = modeColor().cgColor
-
-        // Big RPM
-        rpmLabel.stringValue = "\(Int(fan.actualSpeed.rounded()))"
-
-        // Percent
-        if mode == .manual {
-            pctLabel.stringValue = L("fan.pct_manual", Int(fan.speedPercent.rounded()), Int(sliderPercent.rounded()))
-            pctLabel.textColor = AppTheme.textSecondary
-        } else {
-            pctLabel.stringValue = "\(Int(fan.speedPercent.rounded()))%"
-            pctLabel.textColor = AppTheme.textTertiary
-        }
-
-        // Slider
-        if !isDragging {
-            slider.value = sliderPercent
-        }
-        slider.activeColor = modeColor()
-
-        // Foot
-        rangeLabel.stringValue = L("fan.range", Int(fan.maxSpeed.rounded()))
-        if mode == .manual {
-            targetLabel.stringValue = L("fan.target", Int(percentToRpm(sliderPercent).rounded()))
-            targetLabel.textColor = AppTheme.accentBlue
-        } else if mode == .performance {
-            targetLabel.stringValue = L("fan.target", Int(fan.targetSpeed.rounded()))
-            targetLabel.textColor = AppTheme.accentOrange
-        } else {
-            targetLabel.stringValue = L("fan.target", Int(fan.targetSpeed.rounded()))
-            targetLabel.textColor = AppTheme.textSecondary
-        }
-
-        updateSliderDisplay()
-        updateModeButtons()
-    }
-
-    private func modeColor() -> NSColor {
-        switch mode {
-        case .system:      return AppTheme.accentGreen
-        case .performance: return AppTheme.accentOrange
-        case .manual:      return AppTheme.accentBlue
-        }
-    }
-
-    private func updateModeButtons() {
-        let buttons: [(NSButton, FanMode)] = [
-            (systemButton, .system),
-            (performanceButton, .performance),
-            (manualButton, .manual),
-        ]
-        for (button, m) in buttons {
-            if mode == m {
-                // 选中态：白色凸起块 + 细边框，在灰色分段容器上形成清晰边界
-                button.layer?.backgroundColor = AppTheme.bgCard.cgColor
-                button.layer?.borderWidth = 1
-                button.layer?.borderColor = AppTheme.hairlineStrong.cgColor
-                button.contentTintColor = AppTheme.textPrimary
-            } else {
-                button.layer?.backgroundColor = .clear
-                button.layer?.borderWidth = 0
-                button.layer?.borderColor = nil
-                button.contentTintColor = AppTheme.textTertiary
-            }
-        }
-    }
-
-    private func updateSliderDisplay() {
-        if mode == .manual {
-            pctLabel.stringValue = L("fan.pct_manual", Int(fan.speedPercent.rounded()), Int(sliderPercent.rounded()))
-            targetLabel.stringValue = L("fan.target", Int(percentToRpm(sliderPercent).rounded()))
-        }
-    }
-
-    private func showError(_ msg: String) {
-        guard let window = window else { return }
-        let alert = NSAlert()
-        alert.messageText = msg
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: L("ok"))
-        alert.beginSheetModal(for: window, completionHandler: nil)
-    }
-
-    // MARK: - Helpers
-
-    private static func rpmToPercent(_ rpm: Double, minSpeed: Double, maxSpeed: Double) -> Double {
+        let stopped = fan.actualSpeed < 1.0
+        let pct = stopped ? 0 : fan.speedPercent
         let range = maxSpeed - minSpeed
-        guard range > 0 else { return 0 }
-        return min(max((rpm - minSpeed) / range * 100, 0), 100)
+        let tgtPct = range > 0 ? min(max((fan.targetSpeed - minSpeed) / range * 100, 0), 100) : 0
+
+        dial.percent = CGFloat(pct)
+        dial.targetPercent = stopped ? nil : CGFloat(tgtPct)
+        dial.accent = AppTheme.pal.accent
+        dial.valueText = thousands(fan.actualSpeed)
+        dial.unitText = "RPM"
+        dial.stopped = stopped ? (L("fan.stop"), L("fan.passive")) : nil
+
+        if !isDragging { slider.value = tgtPct }
+
+        nameLabel.stringValue = fan.name
+        rangeLabel.stringValue = "\(L("fan.rpm_range"))  \(thousands(minSpeed))–\(thousands(maxSpeed))"
+        hintLabel.stringValue = L("fan.manual_hint")
+
+        updateSegmented()
+        applyManualVisibility()
     }
 
-    private func percentToRpm(_ percent: Double) -> Double {
-        // 手动模式从 0 RPM 开始，其他模式从 minSpeed 开始
-        let minSpd: Double = mode == .manual ? 0 : fan.minSpeed
-        let range = fan.maxSpeed - minSpd
-        return minSpd + (percent / 100.0) * range
+    /// 主题 / 语言切换时重新应用。
+    func applyAppearance() {
+        nameLabel.textColor = AppTheme.pal.text
+        rangeLabel.textColor = AppTheme.pal.textTertiary
+        hintLabel.textColor = AppTheme.pal.textTertiary
+        slider.activeColor = AppTheme.pal.accent
+        slider.inactiveColor = AppTheme.pal.track
+        dial.needsDisplay = true
+        if let f = lastFan { updateFan(f) }
+    }
+
+    private var showSlider: Bool { mode == .manual && maxSpeed > minSpeed }
+
+    private func applyManualVisibility() {
+        sliderContainer.isHidden = !showSlider
+        hintLabel.isHidden = !showSlider
+    }
+
+    private func updateSegmented() {
+        let idx = modeIndex
+        for (i, b) in segButtons.enumerated() {
+            let color = (i == idx) ? AppTheme.pal.text : AppTheme.pal.textTertiary
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
+                .foregroundColor: color,
+            ]
+            b.attributedTitle = NSAttributedString(string: segTitles[i], attributes: attrs)
+        }
+        segContainer.layer?.backgroundColor = AppTheme.pal.track.cgColor
+        let capsule = AppTheme.pal.dark
+            ? NSColor(red: 0x63/255, green: 0x63/255, blue: 0x66/255, alpha: 1) // #636366
+            : AppTheme.pal.surface
+        segIndicator.layer?.backgroundColor = capsule.cgColor
+        segIndicator.layer?.borderWidth = AppTheme.pal.dark ? 0 : 0.5
+        segIndicator.layer?.borderColor = NSColor(calibratedWhite: 0, alpha: 0.07).cgColor
+        positionIndicator()
+    }
+
+    override func layout() {
+        super.layout()
+        positionIndicator()
+    }
+
+    private func positionIndicator() {
+        let w = segContainer.bounds.width
+        guard w > 0 else { return }
+        let segW = w / 3
+        segIndicator.frame = NSRect(x: CGFloat(modeIndex) * segW + 2, y: 2, width: segW - 4, height: 24)
+    }
+
+    // MARK: 交互
+
+    @objc private func systemTapped() { applyMode(.system) }
+    @objc private func performanceTapped() { applyMode(.performance) }
+    @objc private func manualTapped() { applyMode(.manual) }
+
+    private func applyMode(_ newMode: FanMode) {
+        let prev = mode
+        mode = newMode
+        updateSegmented()
+        applyManualVisibility()
+
+        if newMode == .manual {
+            let range = maxSpeed - minSpeed
+            let pct = range > 0 ? min(max((targetSpeed - minSpeed) / range * 100, 0), 100) : 0
+            slider.value = pct
+            dial.targetPercent = CGFloat(pct)
+        }
+
+        delegate?.fanColumnSetMode(self, fanId: fanId, mode: newMode) { [weak self] ok in
+            guard let self = self, !ok else { return }
+            self.mode = prev
+            self.updateSegmented()
+            self.applyManualVisibility()
+            let key: String
+            switch newMode {
+            case .system: key = "fan.error.system_mode"
+            case .performance: key = "fan.error.performance_mode"
+            case .manual: key = "fan.error.set_speed"
+            }
+            self.showError(L(key))
+        }
+    }
+
+    private func onSliderChanged(_ v: Double) {
+        isDragging = true
+        dial.targetPercent = CGFloat(min(max(v, 0), 100))
+    }
+
+    private func onSliderEnded(_ v: Double) {
+        isDragging = false
+        let pct = min(max(v, 0), 100)
+        let rpm = minSpeed + pct / 100 * (maxSpeed - minSpeed)
+        delegate?.fanColumnSetSpeed(self, fanId: fanId, rpm: rpm) { [weak self] ok in
+            if !ok { self?.showError(L("fan.error.set_speed")) }
+        }
+    }
+
+    private func showError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: L("ok"))
+        if let w = window {
+            alert.beginSheetModal(for: w, completionHandler: nil)
+        } else {
+            alert.runModal()
+        }
     }
 }

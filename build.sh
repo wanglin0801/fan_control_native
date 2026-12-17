@@ -47,6 +47,7 @@ SWIFT_FILES=(
   "$SOURCE_DIR/SMCBridge.swift"
   "$SOURCE_DIR/AppTheme.swift"
   "$SOURCE_DIR/SteplessSlider.swift"
+  "$SOURCE_DIR/DialView.swift"
   "$SOURCE_DIR/FanCardView.swift"
   "$SOURCE_DIR/MainViewController.swift"
   "$SOURCE_DIR/L10n.swift"
